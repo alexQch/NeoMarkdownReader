@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="180" viewBox="0 0 640 180" role="img" aria-label="Neo Markdown Reader pipeline">
+  <defs>
+    <style>
+      .box { fill: #1f6feb22; stroke: #1f6feb; stroke-width: 2; rx: 10; }
+      .label { font: 14px -apple-system, Segoe UI, sans-serif; fill: #d6d6d6; }
+      .arrow { stroke: #8b949e; stroke-width: 2; fill: none; }
+    </style>
+  </defs>
+  <rect class="box" x="16" y="60" width="150" height="60"/>
+  <text class="label" x="40" y="95">Markdown file</text>
+  <rect class="box" x="245" y="60" width="150" height="60"/>
+  <text class="label" x="272" y="95">Note index</text>
+  <rect class="box" x="474" y="60" width="150" height="60"/>
+  <text class="label" x="508" y="95">Reader webview</text>
+  <path class="arrow" d="M166 90 H245"/>
+  <path class="arrow" d="M395 90 H474"/>
+</svg>

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+media/reader.js
+media/reader.css
+media/*.map
+media/*.woff
+media/*.woff2
+media/*.ttf
+*.vsix
+.DS_Store
+.vscode-test/

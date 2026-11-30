@@ -1,0 +1,71 @@
+# Neo Markdown Reader
+
+A reader-first Markdown vault experience for VS Code, with Foam/Obsidian-style
+wikilinks.
+
+Open any Markdown file and run **Open in Neo Reader** (`Reopen Editor With…` →
+**Neo Reader**) to get a rendered, distraction-free reading view in a normal
+editor tab. Wikilinks are resolved against a workspace-wide note index and open
+the target note in the same reader.
+
+## Features (P0)
+
+- Read-only rendered Markdown in a real editor tab (tabs, split view, restore).
+- `[[wikilink]]`, `[[note|alias]]`, `[[note#Heading]]`, `[[note#^block]]`,
+  `![[embed]]`, `[[#Heading]]`.
+- Case-insensitive basename resolution plus folder-relative/path-suffix
+  resolution, with deterministic ambiguity handling.
+- Frontmatter `title`, `aliases`, `tags`; `#inline/tags`; `^block-id` anchors.
+- Table of contents, backlinks footer, unresolved-link placeholders, and
+  "create note" from a broken wikilink.
+- Syntax highlighting, GFM (tables, task lists, footnotes), and KaTeX math.
+- Workspace index with a disk cache, file watcher and live updates while the
+  source buffer is edited.
+
+Not yet implemented: graph view, transclusion of `![[note]]` contents, link
+completion/hover/rename rewriting, tag explorer. Those are the next phases.
+
+## Usage
+
+1. Open a workspace containing Markdown files.
+2. Run `Neo: Open in Neo Reader` from the editor title, explorer context menu,
+   or command palette.
+3. To make the reader the default for `.md`, set:
+
+   ```json
+   "workbench.editorAssociations": {
+     "*.md": "neoMd.reader"
+   }
+   ```
+
+Reader is read-only by design: use **Open source** in the reader toolbar (or
+`Reopen Editor With…` → **Text Editor**) to edit. The reader re-renders as you
+type in the source editor.
+
+Wikilink resolution follows the note filename (not frontmatter title), so vaults
+stay portable to Foam and Obsidian.
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `neoMd.notes.exclude` | common build/vendor dirs | Globs excluded from the index |
+| `neoMd.index.maxFileSizeKB` | `2048` | Skip larger files |
+| `neoMd.reader.showToc` | `true` | TOC sidebar |
+| `neoMd.reader.showBacklinks` | `true` | Backlinks footer |
+| `neoMd.reader.allowRemoteImages` | `true` | Allow https images |
+| `neoMd.reader.renderMath` | `true` | KaTeX rendering |
+
+## Development
+
+```bash
+npm install
+npm run compile          # type-check + bundle extension and webview
+npm test                 # unit tests (parser, resolver, renderer)
+npm run test:integration # real VS Code host smoke test (downloads VS Code once)
+```
+
+Press <kbd>F5</kbd> to launch an Extension Development Host. `npm run watch`
+rebuilds on change. The integration test activates the extension against
+`test/fixtures/vault`, checks indexing and link resolution, opens the reader,
+and waits for the webview to confirm it rendered the note.
