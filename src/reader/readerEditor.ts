@@ -623,16 +623,23 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         <button id="open-source" class="toolbar-button" type="button" title="Open the Markdown source">Open source</button>
       </div>
     </header>
-    <div class="layout">
-      <aside id="toc-sidebar" class="sidebar">
-        <div class="sidebar-title">On this page</div>
-        <nav id="toc" class="toc" aria-label="Table of contents"></nav>
-      </aside>
-      <main id="content" class="markdown-body" tabindex="-1">
-        <p class="loading">Loading…</p>
-      </main>
-    </div>
+    <main id="content" class="markdown-body" tabindex="-1">
+      <p class="loading">Loading…</p>
+    </main>
     <footer id="backlinks" class="backlinks" hidden></footer>
+  </div>
+  <div id="toc-shell" class="toc-shell" hidden>
+    <div id="toc-rail" class="toc-rail" tabindex="0" role="button"
+         aria-label="Table of contents" aria-controls="toc-panel"
+         aria-expanded="false">
+      <span class="toc-rail-line" aria-hidden="true"></span>
+      <div id="toc-ticks" class="toc-ticks" aria-hidden="true"></div>
+      <span id="toc-cursor" class="toc-cursor" aria-hidden="true"></span>
+    </div>
+    <aside id="toc-panel" class="toc-panel">
+      <div class="toc-panel-title">On this page</div>
+      <nav id="toc" class="toc" aria-label="Table of contents"></nav>
+    </aside>
   </div>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>

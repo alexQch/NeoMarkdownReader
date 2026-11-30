@@ -48,6 +48,16 @@ interface WebviewState {
   line?: number
 }
 
+interface TocEntry {
+  slug: string
+  tick: HTMLElement
+  link: HTMLElement
+  heading: HTMLElement | null
+}
+
+let tocEntries: TocEntry[] = []
+let tocFrame = 0
+
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void
   getState(): unknown
@@ -58,8 +68,11 @@ const vscode = acquireVsCodeApi()
 let state = (vscode.getState() as WebviewState | undefined) ?? {}
 
 const content = byId<HTMLElement>('content')
+const tocShell = byId<HTMLElement>('toc-shell')
+const tocRail = byId<HTMLElement>('toc-rail')
+const tocTicks = byId<HTMLElement>('toc-ticks')
+const tocPanel = byId<HTMLElement>('toc-panel')
 const toc = byId<HTMLElement>('toc')
-const tocSidebar = byId<HTMLElement>('toc-sidebar')
 const backlinks = byId<HTMLElement>('backlinks')
 const docTitle = byId<HTMLElement>('doc-title')
 const docPath = byId<HTMLElement>('doc-path')
@@ -111,6 +124,7 @@ let scrollTimer: ReturnType<typeof setTimeout> | undefined
 window.addEventListener(
   'scroll',
   () => {
+    scheduleTocUpdate()
     if (scrollTimer) {
       clearTimeout(scrollTimer)
     }
@@ -121,6 +135,111 @@ window.addEventListener(
   },
   { passive: true }
 )
+
+let resizeTimer: ReturnType<typeof setTimeout> | undefined
+window.addEventListener('resize', () => {
+  if (resizeTimer) {
+    clearTimeout(resizeTimer)
+  }
+  resizeTimer = setTimeout(() => {
+    resizeTimer = undefined
+    layoutToc()
+    updateTocState()
+  }, 120)
+})
+
+tocRail.addEventListener('pointermove', (event) => {
+  positionPanel(event.clientY)
+})
+
+tocRail.addEventListener('click', (event) => {
+  if ((event.target as Element | null)?.closest('.toc-tick')) {
+    return
+  }
+  positionPanel(event.clientY)
+  setPinned(!tocShell.classList.contains('is-pinned'))
+})
+
+tocRail.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    setPinned(true)
+    toc.querySelector<HTMLElement>('.toc-link')?.focus()
+    return
+  }
+  if (event.key === 'Escape') {
+    setPinned(false)
+  }
+})
+
+document.addEventListener('click', (event) => {
+  const target = event.target
+  if (!(target instanceof Node) || tocShell.contains(target)) {
+    return
+  }
+  setPinned(false)
+})
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && tocShell.classList.contains('is-pinned')) {
+    setPinned(false)
+  }
+})
+
+function setPinned(pinned: boolean): void {
+  tocShell.classList.toggle('is-pinned', pinned)
+  tocRail.setAttribute('aria-expanded', String(pinned))
+  if (pinned) {
+    tocShell.classList.remove('is-suppressed')
+  }
+}
+
+/**
+ * Keep the panel next to the pointer so it stays reachable on a long rail.
+ */
+function positionPanel(pointerY?: number): void {
+  const shellRect = tocShell.getBoundingClientRect()
+  const panelHeight = tocPanel.offsetHeight
+  if (panelHeight <= 0) {
+    return
+  }
+  const desired =
+    pointerY === undefined
+      ? 0
+      : pointerY - shellRect.top - Math.min(40, panelHeight / 3)
+  const maxTop = Math.max(0, shellRect.height - panelHeight)
+  const top = Math.min(maxTop, Math.max(0, desired))
+  tocShell.style.setProperty('--toc-panel-top', `${top}px`)
+}
+
+/**
+ * After picking a section, keep the panel closed until the pointer leaves it,
+ * so the collapsed hover state does not immediately reopen it.
+ */
+function suppressUntilPointerLeaves(): void {
+  tocShell.classList.remove('is-pinned')
+  tocShell.classList.add('is-suppressed')
+  const clear = (event: PointerEvent): void => {
+    const panelRect = tocPanel.getBoundingClientRect()
+    const railRect = tocRail.getBoundingClientRect()
+    const insidePanel =
+      event.clientX >= panelRect.left &&
+      event.clientX <= panelRect.right &&
+      event.clientY >= panelRect.top &&
+      event.clientY <= panelRect.bottom
+    const insideRail =
+      event.clientX >= railRect.left &&
+      event.clientX <= railRect.right &&
+      event.clientY >= railRect.top &&
+      event.clientY <= railRect.bottom
+    if (insidePanel || insideRail) {
+      return
+    }
+    tocShell.classList.remove('is-suppressed')
+    window.removeEventListener('pointermove', clear)
+  }
+  window.addEventListener('pointermove', clear)
+}
 
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const message = event.data
@@ -144,6 +263,7 @@ function render(message: RenderMessage): void {
     : undefined
   content.innerHTML = message.html
   renderMeta(message.meta)
+  watchImages()
   if (anchor && anchorOffset !== undefined) {
     const next = elementForAnchor(anchor)
     if (next) {
@@ -163,6 +283,18 @@ function render(message: RenderMessage): void {
   })
 }
 
+function watchImages(): void {
+  for (const image of content.querySelectorAll('img')) {
+    if (image.complete) {
+      continue
+    }
+    image.addEventListener('load', () => {
+      layoutToc()
+      updateTocState()
+    }, { once: true })
+  }
+}
+
 function renderMeta(meta: RenderMeta): void {
   docTitle.textContent = meta.title
   docPath.textContent = meta.path
@@ -178,28 +310,122 @@ function renderMeta(meta: RenderMeta): void {
 
 function renderToc(meta: RenderMeta): void {
   toc.replaceChildren()
-  if (!meta.showToc || meta.toc.length === 0) {
-    tocSidebar.hidden = true
+  tocTicks.replaceChildren()
+  tocEntries = []
+
+  const items = meta.toc.filter((item) => item.depth <= 4)
+  if (!meta.showToc || items.length === 0) {
+    tocShell.hidden = true
+    document.body.classList.remove('has-toc')
     return
   }
-  tocSidebar.hidden = false
-  for (const item of meta.toc) {
-    if (item.depth > 4) {
-      continue
-    }
+
+  tocShell.hidden = false
+  document.body.classList.add('has-toc')
+
+  for (const item of items) {
     const link = document.createElement('a')
     link.className = `toc-link toc-level-${item.depth}`
     link.href = `#${item.slug}`
     link.textContent = item.text
+    link.dataset.slug = item.slug
     link.addEventListener('click', (event) => {
       event.preventDefault()
-      document.getElementById(item.slug)?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start'
-      })
+      scrollToSlug(item.slug)
+      link.blur()
+      suppressUntilPointerLeaves()
     })
     toc.appendChild(link)
+
+    const tick = document.createElement('span')
+    tick.className = `toc-tick toc-level-${item.depth}`
+    tick.dataset.slug = item.slug
+    tick.title = item.text
+    tick.addEventListener('click', () => {
+      scrollToSlug(item.slug)
+      suppressUntilPointerLeaves()
+    })
+    tocTicks.appendChild(tick)
+
+    tocEntries.push({ slug: item.slug, tick, link, heading: null })
   }
+
+  tocShell.classList.remove('is-suppressed')
+  tocShell.classList.remove('is-pinned')
+  tocRail.setAttribute('aria-expanded', 'false')
+  tocShell.style.setProperty('--toc-panel-top', '0px')
+  requestAnimationFrame(() => {
+    layoutToc()
+    updateTocState()
+    positionPanel()
+  })
+}
+
+function layoutToc(): void {
+  if (tocShell.hidden) {
+    return
+  }
+  const documentHeight = Math.max(1, document.documentElement.scrollHeight)
+  for (const entry of tocEntries) {
+    entry.heading = document.getElementById(entry.slug)
+    if (!entry.heading) {
+      continue
+    }
+    const top = entry.heading.getBoundingClientRect().top + window.scrollY
+    const percent = Math.min(100, Math.max(0, (top / documentHeight) * 100))
+    entry.tick.style.top = `${percent}%`
+  }
+}
+
+function scheduleTocUpdate(): void {
+  if (tocFrame) {
+    return
+  }
+  tocFrame = requestAnimationFrame(() => {
+    tocFrame = 0
+    updateTocState()
+  })
+}
+
+function updateTocState(): void {
+  if (tocShell.hidden || tocEntries.length === 0) {
+    return
+  }
+  const probe = window.scrollY + Math.min(window.innerHeight * 0.3, 220)
+  let current = -1
+  tocEntries.forEach((entry, index) => {
+    entry.heading ??= document.getElementById(entry.slug)
+    if (!entry.heading) {
+      return
+    }
+    const top = entry.heading.getBoundingClientRect().top + window.scrollY
+    if (top <= probe) {
+      current = index
+    }
+  })
+  tocEntries.forEach((entry, index) => {
+    const active = index === current
+    entry.tick.classList.toggle('is-current', active)
+    entry.link.classList.toggle('is-current', active)
+  })
+
+  const maxScroll = Math.max(
+    1,
+    document.documentElement.scrollHeight - window.innerHeight
+  )
+  const progress = Math.min(1, Math.max(0, window.scrollY / maxScroll))
+  tocRail.style.setProperty('--toc-progress', progress.toFixed(4))
+}
+
+function scrollToSlug(slug: string): void {
+  const heading = document.getElementById(slug)
+  if (!heading) {
+    return
+  }
+  heading.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  heading.classList.add('is-revealed')
+  setTimeout(() => heading.classList.remove('is-revealed'), 1600)
+  scheduleTocUpdate()
 }
 
 function renderBacklinks(meta: RenderMeta): void {
@@ -253,6 +479,7 @@ function reveal(message: RevealMessage): void {
   element.scrollIntoView({ behavior: 'smooth', block: 'center' })
   element.classList.add('is-revealed')
   setTimeout(() => element?.classList.remove('is-revealed'), 1600)
+  scheduleTocUpdate()
 }
 
 function showError(message: ErrorMessage): void {
@@ -261,7 +488,8 @@ function showError(message: ErrorMessage): void {
   error.className = 'error'
   error.textContent = message.message
   content.appendChild(error)
-  tocSidebar.hidden = true
+  tocShell.hidden = true
+  document.body.classList.remove('has-toc')
   docStats.textContent = ''
   backlinks.hidden = true
 }

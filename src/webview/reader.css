@@ -26,6 +26,10 @@ button {
   padding: 0 28px 80px;
 }
 
+body.has-toc .reader {
+  padding-left: 60px;
+}
+
 .toolbar {
   position: sticky;
   top: 0;
@@ -94,26 +98,169 @@ button {
   outline-offset: 2px;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(170px, 220px) minmax(0, 1fr);
-  gap: 44px;
-  align-items: start;
+.markdown-body {
+  width: 100%;
+  max-width: 48rem;
+  margin: 0 auto;
   padding-top: 30px;
+  font-size: calc(var(--vscode-font-size, 13px) * 1.08);
+  overflow-wrap: break-word;
 }
 
-.sidebar {
-  position: sticky;
-  top: 86px;
-  max-height: calc(100vh - 110px);
+.toc-shell {
+  position: fixed;
+  top: 84px;
+  bottom: 22px;
+  left: 4px;
+  z-index: 20;
+  display: flex;
+  align-items: stretch;
+  pointer-events: none;
+}
+
+.toc-shell[hidden] {
+  display: none;
+}
+
+.toc-rail {
+  position: relative;
+  width: 34px;
+  border-radius: 17px;
+  outline: none;
+  pointer-events: auto;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.toc-rail:hover,
+.toc-rail:focus-visible,
+.toc-shell.is-pinned .toc-rail {
+  background: color-mix(in srgb, var(--vscode-editorWidget-background) 65%, transparent);
+  box-shadow: 0 0 0 1px var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.18));
+}
+
+.toc-rail:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+.toc-rail-line {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.32));
+}
+
+.toc-ticks {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  bottom: 8px;
+  left: 0;
+}
+
+.toc-tick {
+  position: absolute;
+  right: 9px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--vscode-descriptionForeground, #8b949e);
+  opacity: 0.4;
+  transform: translateY(-50%);
+  cursor: pointer;
+  transition: width 0.16s ease, background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.toc-tick.toc-level-1 {
+  width: 13px;
+}
+
+.toc-tick.toc-level-2 {
+  width: 10px;
+}
+
+.toc-tick.toc-level-3 {
+  width: 7px;
+}
+
+.toc-tick.toc-level-4 {
+  width: 5px;
+}
+
+.toc-shell:hover .toc-tick {
+  opacity: 0.62;
+}
+
+.toc-shell:hover .toc-tick:hover {
+  width: 20px;
+  opacity: 1;
+  background: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+}
+
+.toc-tick.is-current {
+  width: 20px;
+  opacity: 1;
+  background: var(--vscode-textLink-foreground);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--vscode-textLink-foreground) 45%, transparent);
+}
+
+.toc-cursor {
+  position: absolute;
+  right: 6px;
+  top: calc(8px + (100% - 16px) * var(--toc-progress, 0));
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--vscode-textLink-foreground);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--vscode-textLink-foreground) 22%, transparent);
+  pointer-events: none;
+  transition: top 0.18s ease-out;
+}
+
+.toc-rail {
+  --toc-progress: 0;
+}
+
+.toc-panel {
+  position: absolute;
+  top: var(--toc-panel-top, 0px);
+  left: 32px;
+  width: 252px;
+  max-height: 100%;
   overflow: auto;
-  padding-right: 18px;
-  border-right: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.2));
+  padding: 12px 8px 12px 12px;
+  border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.22));
+  border-radius: 10px;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.26);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-6px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s;
 }
 
-.sidebar-title {
-  margin-bottom: 10px;
-  font-size: 0.72em;
+.toc-shell:hover .toc-panel,
+.toc-shell:focus-within .toc-panel,
+.toc-shell.is-pinned .toc-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+}
+
+.toc-shell.is-suppressed .toc-panel {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-6px);
+  pointer-events: none;
+}
+
+.toc-panel-title {
+  margin: 0 0 8px 4px;
+  font-size: 0.7em;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -128,34 +275,44 @@ button {
 
 .toc-link {
   display: block;
-  padding: 3px 0 3px 9px;
+  padding: 4px 8px;
   border-left: 2px solid transparent;
+  border-radius: 0 5px 5px 0;
   color: var(--vscode-foreground);
   font-size: 0.82em;
   line-height: 1.35;
   text-decoration: none;
-  opacity: 0.72;
+  opacity: 0.75;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
 }
 
-.toc-link:hover {
+.toc-link:hover,
+.toc-link:focus-visible {
   color: var(--vscode-textLink-foreground);
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
   opacity: 1;
+  outline: none;
+}
+
+.toc-link.is-current {
+  color: var(--vscode-textLink-foreground);
   border-left-color: var(--vscode-textLink-foreground);
+  opacity: 1;
 }
 
 .toc-level-2 {
-  padding-left: 20px;
+  padding-left: 18px;
 }
 
 .toc-level-3 {
-  padding-left: 32px;
+  padding-left: 30px;
 }
 
 .toc-level-4 {
-  padding-left: 44px;
+  padding-left: 42px;
 }
 
 .markdown-body {
@@ -495,37 +652,27 @@ button {
     padding: 0 18px 56px;
   }
 
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+  body.has-toc .reader {
+    padding-left: 44px;
+  }
+
+  .markdown-body {
     padding-top: 20px;
   }
 
-  .sidebar {
-    position: static;
-    max-height: none;
-    margin-bottom: 24px;
-    padding: 0 0 16px;
-    border-right: 0;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.2));
+  .toc-shell {
+    top: 72px;
+    bottom: 12px;
+    left: 0;
   }
 
-  .toc {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 4px 14px;
+  .toc-rail {
+    width: 26px;
   }
 
-  .toc-link {
-    padding: 2px 0;
-    border-left: 0;
-    font-size: 0.8em;
-  }
-
-  .toc-level-2,
-  .toc-level-3,
-  .toc-level-4 {
-    padding-left: 0;
+  .toc-panel {
+    left: 24px;
+    width: min(240px, calc(100vw - 44px));
   }
 
   .toolbar {
@@ -537,7 +684,7 @@ button {
 
 @media print {
   .toolbar,
-  .sidebar,
+  .toc-shell,
   .backlinks {
     display: none;
   }

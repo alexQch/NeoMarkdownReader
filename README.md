@@ -16,8 +16,11 @@ the target note in the same reader.
 - Case-insensitive basename resolution plus folder-relative/path-suffix
   resolution, with deterministic ambiguity handling.
 - Frontmatter `title`, `aliases`, `tags`; `#inline/tags`; `^block-id` anchors.
-- Table of contents, backlinks footer, unresolved-link placeholders, and
-  "create note" from a broken wikilink.
+- Hover-expanding table-of-contents rail: a slim minimap of section ticks plus a
+  reading-position dot that opens the full outline on hover (click to pin,
+  `Esc` to close).
+- Backlinks footer, unresolved-link placeholders, and "create note" from a
+  broken wikilink.
 - Syntax highlighting, GFM (tables, task lists, footnotes), and KaTeX math.
 - Workspace index with a disk cache, file watcher and live updates while the
   source buffer is edited.
