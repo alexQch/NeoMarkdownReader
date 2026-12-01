@@ -17,9 +17,9 @@ the target note in the same reader.
   resolution, with deterministic ambiguity handling.
 - Frontmatter `title`, `aliases`, `tags`; `#inline/tags`; `^block-id` anchors.
 - Hover-expanding table of contents: a small, vertically centred dot cluster
-  (large dot for H1, medium for H2, small for H3; H4+ ignored) with a
-  reading-progress hairline, that opens the full outline on hover (click to
-  pin, `Esc` to close).
+  where both dot size and spacing encode depth (8px/13px lead for H1, 5px/10px
+  for H2, 3px/6px for H3; H4+ ignored), plus a reading-progress hairline. Hover
+  or focus opens the full outline (click to pin, `Esc` to close).
 - Backlinks footer, unresolved-link placeholders, and "create note" from a
   broken wikilink.
 - Syntax highlighting, GFM (tables, task lists, footnotes), and KaTeX math.

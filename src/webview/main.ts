@@ -57,9 +57,9 @@ interface TocEntry {
 }
 
 const TOC_MAX_DEPTH = 3
-const TOC_MAX_DOTS = 40
-const TOC_COMPRESS_FROM = 12
-const TOC_MIN_PITCH = 9
+const TOC_MIN_PITCH = 13
+const TOC_MIN_RHYTHM = 0.3
+const TOC_MIN_SCALE = 0.7
 const TOC_CLUSTER_MAX_RATIO = 0.6
 
 let tocEntries: TocEntry[] = []
@@ -327,7 +327,6 @@ function renderToc(meta: RenderMeta): void {
   tocShell.hidden = false
   document.body.classList.add('has-toc')
 
-  let previousDepth = 0
   for (const item of items) {
     const link = document.createElement('a')
     link.className = `toc-link toc-level-${item.depth}`
@@ -344,9 +343,6 @@ function renderToc(meta: RenderMeta): void {
 
     const dot = document.createElement('span')
     dot.className = `toc-dot toc-level-${item.depth}`
-    if (previousDepth > 0 && item.depth < previousDepth) {
-      dot.classList.add('is-group-start')
-    }
     dot.dataset.slug = item.slug
     dot.title = item.text
     dot.addEventListener('click', () => {
@@ -362,7 +358,6 @@ function renderToc(meta: RenderMeta): void {
       link,
       heading: null
     })
-    previousDepth = item.depth
   }
 
   tocShell.classList.remove('is-suppressed')
@@ -452,27 +447,23 @@ function spread<T>(list: T[], count: number): Set<T> {
  * after layout keeps the result correct across fonts and DPI scaling.
  */
 function applyTocMetrics(available: number): void {
-  const count = tocEntries.filter((entry) => !entry.tick.hidden).length
-  let scale = count <= TOC_COMPRESS_FROM
-    ? 1
-    : Math.max(0.6, 1 - (count - TOC_COMPRESS_FROM) / (TOC_MAX_DOTS * 1.5))
-  let gap = count <= TOC_COMPRESS_FROM ? Number.NaN : 4
+  let rhythm = 1
+  let scale = 1
 
-  tocRail.style.setProperty('--dot-scale', String(scale))
-  tocRail.style.removeProperty('--dot-gap')
-  tocRail.style.removeProperty('--group-gap')
+  tocRail.style.setProperty('--dot-rhythm', '1')
+  tocRail.style.setProperty('--dot-scale', '1')
 
-  for (let pass = 0; pass < 16 && clusterHeight() > available; pass += 1) {
-    if (Number.isNaN(gap)) {
-      gap = 4
-    } else if (gap > 1) {
-      gap = Math.max(1, gap - 0.6)
+  // Tighten spacing first, then size, and stop as soon as the cluster fits.
+  for (let pass = 0; pass < 24 && clusterHeight() > available; pass += 1) {
+    if (rhythm > TOC_MIN_RHYTHM) {
+      rhythm = Math.max(TOC_MIN_RHYTHM, rhythm - 0.08)
+      tocRail.style.setProperty('--dot-rhythm', rhythm.toFixed(2))
+    } else if (scale > TOC_MIN_SCALE) {
+      scale = Math.max(TOC_MIN_SCALE, scale - 0.05)
+      tocRail.style.setProperty('--dot-scale', scale.toFixed(2))
     } else {
-      scale = Math.max(0.55, scale - 0.08)
-      tocRail.style.setProperty('--dot-scale', String(scale))
+      break
     }
-    tocRail.style.setProperty('--dot-gap', `${gap}px`)
-    tocRail.style.setProperty('--group-gap', `${Math.max(2, gap * 1.8)}px`)
   }
 }
 

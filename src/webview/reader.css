@@ -183,9 +183,10 @@ body.has-toc .reader {
 
 .toc-dot {
   display: block;
-  width: calc(var(--dot-size-base, 7px) * var(--dot-scale, 1));
-  height: calc(var(--dot-size-base, 7px) * var(--dot-scale, 1));
-  margin: var(--dot-gap, var(--dot-gap-base, 5px)) 0;
+  width: calc(var(--dot-size, 5px) * var(--dot-scale, 1));
+  height: calc(var(--dot-size, 5px) * var(--dot-scale, 1));
+  margin-top: calc(var(--lead, 9px) * var(--dot-rhythm, 1) * var(--dot-scale, 1));
+  margin-bottom: calc(var(--trail, 5px) * var(--dot-rhythm, 1) * var(--dot-scale, 1));
   border-radius: 50%;
   background: var(--vscode-descriptionForeground, #8b949e);
   opacity: 0.5;
@@ -193,26 +194,26 @@ body.has-toc .reader {
   transition: opacity 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
 }
 
-.toc-dot.is-group-start {
-  margin-top: calc(
-    var(--dot-gap, var(--dot-gap-base, 5px)) + var(--group-gap, 6px)
-  );
-}
-
+/* Both size and spacing encode depth: H1 is the largest and most separated. */
 .toc-dot.toc-level-1 {
-  --dot-size-base: 10px;
-  --dot-gap-base: 6px;
-  opacity: 0.62;
+  --dot-size: 8px;
+  --lead: 13px;
+  --trail: 8px;
+  opacity: 0.64;
 }
 
 .toc-dot.toc-level-2 {
-  --dot-size-base: 7px;
-  --dot-gap-base: 5px;
+  --dot-size: 5px;
+  --lead: 10px;
+  --trail: 5px;
+  opacity: 0.56;
 }
 
 .toc-dot.toc-level-3 {
-  --dot-size-base: 5px;
-  --dot-gap-base: 4px;
+  --dot-size: 3px;
+  --lead: 6px;
+  --trail: 4px;
+  opacity: 0.5;
 }
 
 .toc-rail:hover .toc-dot {
