@@ -69,7 +69,15 @@ stay portable to Foam and Obsidian.
 npm install
 npm run compile          # type-check + bundle extension and webview
 npm test                 # unit tests (parser, resolver, renderer)
-npm run test:integration # real VS Code host smoke test (downloads VS Code once)
+npm run test:integration # real VS Code host smoke test (downloads VS Code once,
+                         # cached in .vscode-test, ~1 GB, gitignored)
+```
+
+Behind a proxy, point the runner at it explicitly — `@vscode/test-electron`
+honours `npm_config_https_proxy`:
+
+```bash
+npm_config_https_proxy=http://127.0.0.1:7897 npm run test:integration
 ```
 
 Press <kbd>F5</kbd> to launch an Extension Development Host. `npm run watch`
