@@ -154,51 +154,11 @@ window.addEventListener('resize', () => {
   }, 120)
 })
 
+// The rail only indicates reading progress; the outline it reveals is the
+// navigation surface, so the dots themselves stay inert.
 tocRail.addEventListener('pointermove', (event) => {
   positionPanel(event.clientY)
 })
-
-tocRail.addEventListener('click', (event) => {
-  if ((event.target as Element | null)?.closest('.toc-tick')) {
-    return
-  }
-  positionPanel(event.clientY)
-  setPinned(!tocShell.classList.contains('is-pinned'))
-})
-
-tocRail.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    setPinned(true)
-    toc.querySelector<HTMLElement>('.toc-link')?.focus()
-    return
-  }
-  if (event.key === 'Escape') {
-    setPinned(false)
-  }
-})
-
-document.addEventListener('click', (event) => {
-  const target = event.target
-  if (!(target instanceof Node) || tocShell.contains(target)) {
-    return
-  }
-  setPinned(false)
-})
-
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && tocShell.classList.contains('is-pinned')) {
-    setPinned(false)
-  }
-})
-
-function setPinned(pinned: boolean): void {
-  tocShell.classList.toggle('is-pinned', pinned)
-  tocRail.setAttribute('aria-expanded', String(pinned))
-  if (pinned) {
-    tocShell.classList.remove('is-suppressed')
-  }
-}
 
 /**
  * Keep the panel next to the pointer so it stays reachable on a long rail.
@@ -221,7 +181,6 @@ function positionPanel(pointerY?: number): void {
  * so the collapsed hover state does not immediately reopen it.
  */
 function suppressUntilPointerLeaves(): void {
-  tocShell.classList.remove('is-pinned')
   tocShell.classList.add('is-suppressed')
   const clear = (event: PointerEvent): void => {
     const panelRect = tocPanel.getBoundingClientRect()
@@ -336,18 +295,16 @@ function renderToc(meta: RenderMeta): void {
       event.preventDefault()
       scrollToSlug(item.slug)
       link.blur()
-      suppressUntilPointerLeaves()
+      // Keyboard activation leaves no pointer to move away, so let blur close
+      // the outline instead of waiting for a pointer exit.
+      if (event.detail > 0) {
+        suppressUntilPointerLeaves()
+      }
     })
     toc.appendChild(link)
 
     const dot = document.createElement('span')
     dot.className = `toc-dot toc-level-${item.depth}`
-    dot.dataset.slug = item.slug
-    dot.title = item.text
-    dot.addEventListener('click', () => {
-      scrollToSlug(item.slug)
-      suppressUntilPointerLeaves()
-    })
     tocTicks.appendChild(dot)
 
     tocEntries.push({
@@ -360,8 +317,6 @@ function renderToc(meta: RenderMeta): void {
   }
 
   tocShell.classList.remove('is-suppressed')
-  tocShell.classList.remove('is-pinned')
-  tocRail.setAttribute('aria-expanded', 'false')
   tocShell.style.setProperty('--toc-panel-top', '0px')
   requestAnimationFrame(() => {
     refreshTocLayout()

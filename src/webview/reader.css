@@ -133,8 +133,7 @@ body.has-toc .reader {
 }
 
 .toc-rail:hover,
-.toc-rail:focus-visible,
-.toc-shell.is-pinned .toc-rail {
+.toc-rail:focus-visible {
   background: color-mix(in srgb, var(--vscode-editorWidget-background) 70%, transparent);
   box-shadow: 0 0 0 1px var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.18));
 }
@@ -158,7 +157,7 @@ body.has-toc .reader {
 }
 
 .toc-rail:hover .toc-spine,
-.toc-shell.is-pinned .toc-spine {
+.toc-rail:focus-visible .toc-spine {
   opacity: 1;
 }
 
@@ -179,7 +178,7 @@ body.has-toc .reader {
   border-radius: 50%;
   background: var(--vscode-descriptionForeground, #8b949e);
   opacity: 0.5;
-  cursor: pointer;
+  pointer-events: none;
   transition: opacity 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
 }
 
@@ -218,11 +217,6 @@ body.has-toc .reader {
   background: color-mix(in srgb, var(--vscode-descriptionForeground) 70%, var(--vscode-editor-foreground));
 }
 
-.toc-rail:hover .toc-dot:hover {
-  opacity: 1;
-  transform: scale(1.3);
-}
-
 .toc-dot.is-current {
   background: var(--vscode-textLink-foreground);
   opacity: 1;
@@ -252,8 +246,8 @@ body.has-toc .reader {
 }
 
 .toc-shell:hover .toc-panel,
-.toc-shell:focus-within .toc-panel,
-.toc-shell.is-pinned .toc-panel {
+.toc-rail:focus-visible + .toc-panel,
+.toc-panel:focus-within {
   opacity: 1;
   visibility: visible;
   transform: none;
@@ -683,8 +677,7 @@ body.has-toc .reader {
     transition: none;
   }
 
-  .toc-dot.is-current,
-  .toc-rail:hover .toc-dot:hover {
+  .toc-dot.is-current {
     transform: none;
   }
 }

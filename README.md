@@ -18,9 +18,9 @@ the target note in the same reader.
 - Frontmatter `title`, `aliases`, `tags`; `#inline/tags`; `^block-id` anchors.
 - Hover-expanding table of contents: a small, vertically centred dot cluster
   where both dot size and spacing encode depth (8px/13px lead for H1, 5px/10px
-  for H2, 3px/6px for H3; H4+ ignored). The active section is marked by the
-  accent dot itself. Hover or focus opens the full outline (click to pin,
-  `Esc` to close).
+  for H2, 3px/6px for H3; H4+ ignored). The dots are a read-only progress
+  indicator: hovering the skeleton reveals the outline, and you jump by
+  clicking a section there.
 - Backlinks footer, unresolved-link placeholders, and "create note" from a
   broken wikilink.
 - Syntax highlighting, GFM (tables, task lists, footnotes), and KaTeX math.
