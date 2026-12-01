@@ -20,7 +20,9 @@ the target note in the same reader.
   where both dot size and spacing encode depth (8px/13px lead for H1, 5px/10px
   for H2, 3px/6px for H3; H4+ ignored). The dots are a read-only progress
   indicator: hovering the skeleton reveals the outline, and you jump by
-  clicking a section there.
+  clicking a section there. The outline stays open while the pointer travels
+  from the skeleton into it (a hover bridge covers the gap, plus a short close
+  grace period).
 - Backlinks footer, unresolved-link placeholders, and "create note" from a
   broken wikilink.
 - Syntax highlighting, GFM (tables, task lists, footnotes), and KaTeX math.

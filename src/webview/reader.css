@@ -246,12 +246,22 @@ body.has-toc .reader {
 }
 
 .toc-shell:hover .toc-panel,
+.toc-shell.is-open .toc-panel,
 .toc-rail:focus-visible + .toc-panel,
 .toc-panel:focus-within {
   opacity: 1;
   visibility: visible;
   transform: none;
   pointer-events: auto;
+}
+
+.toc-panel::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  bottom: -10px;
+  left: -22px;
+  width: 26px;
 }
 
 .toc-shell.is-suppressed .toc-panel {

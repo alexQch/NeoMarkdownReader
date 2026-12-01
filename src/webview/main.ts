@@ -61,6 +61,7 @@ const TOC_MIN_PITCH = 13
 const TOC_MIN_RHYTHM = 0.3
 const TOC_MIN_SCALE = 0.7
 const TOC_CLUSTER_MAX_RATIO = 0.6
+const TOC_HOVER_GRACE_MS = 320
 
 let tocEntries: TocEntry[] = []
 let tocFrame = 0
@@ -161,6 +162,52 @@ tocRail.addEventListener('pointermove', (event) => {
 })
 
 /**
+ * Keep the outline open while the pointer travels from the rail into the panel,
+ * and close it with a short grace period so small excursions (diagonal moves,
+ * overshooting a link) do not dismiss it mid-click.
+ */
+let tocCloseTimer: ReturnType<typeof setTimeout> | undefined
+
+window.addEventListener('pointerover', (event) => {
+  if (!isInsideToc(event.target)) {
+    return
+  }
+  cancelTocClose()
+  tocShell.classList.add('is-open')
+})
+
+window.addEventListener('pointerout', (event) => {
+  if (!isInsideToc(event.target)) {
+    return
+  }
+  if (isInsideToc(event.relatedTarget)) {
+    return
+  }
+  scheduleTocClose()
+})
+
+function isInsideToc(target: EventTarget | null): boolean {
+  return target instanceof Node && tocShell.contains(target)
+}
+
+function cancelTocClose(): void {
+  if (tocCloseTimer) {
+    clearTimeout(tocCloseTimer)
+    tocCloseTimer = undefined
+  }
+}
+
+function scheduleTocClose(): void {
+  cancelTocClose()
+  tocCloseTimer = setTimeout(() => {
+    tocCloseTimer = undefined
+    if (!tocShell.matches(':hover')) {
+      tocShell.classList.remove('is-open')
+    }
+  }, TOC_HOVER_GRACE_MS)
+}
+
+/**
  * Keep the panel next to the pointer so it stays reachable on a long rail.
  */
 function positionPanel(pointerY?: number): void {
@@ -181,6 +228,8 @@ function positionPanel(pointerY?: number): void {
  * so the collapsed hover state does not immediately reopen it.
  */
 function suppressUntilPointerLeaves(): void {
+  cancelTocClose()
+  tocShell.classList.remove('is-open')
   tocShell.classList.add('is-suppressed')
   const clear = (event: PointerEvent): void => {
     const panelRect = tocPanel.getBoundingClientRect()
@@ -196,6 +245,7 @@ function suppressUntilPointerLeaves(): void {
       event.clientY >= railRect.top &&
       event.clientY <= railRect.bottom
     if (insidePanel || insideRail) {
+      cancelTocClose()
       return
     }
     tocShell.classList.remove('is-suppressed')
@@ -317,6 +367,8 @@ function renderToc(meta: RenderMeta): void {
   }
 
   tocShell.classList.remove('is-suppressed')
+  tocShell.classList.remove('is-open')
+  cancelTocClose()
   tocShell.style.setProperty('--toc-panel-top', '0px')
   requestAnimationFrame(() => {
     refreshTocLayout()
