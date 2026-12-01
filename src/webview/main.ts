@@ -78,7 +78,6 @@ const content = byId<HTMLElement>('content')
 const tocShell = byId<HTMLElement>('toc-shell')
 const tocRail = byId<HTMLElement>('toc-rail')
 const tocTicks = byId<HTMLElement>('toc-ticks')
-const tocSpineFill = byId<HTMLElement>('toc-spine-fill')
 const tocPanel = byId<HTMLElement>('toc-panel')
 const toc = byId<HTMLElement>('toc')
 const backlinks = byId<HTMLElement>('backlinks')
@@ -522,23 +521,6 @@ function updateTocState(): void {
     entry.link.classList.toggle('is-current', active)
     entry.link.classList.toggle('is-passed', passed)
   }
-
-  updateSpineFill(entries[current])
-}
-
-/**
- * Fill the in-cluster hairline up to the active dot so progress stays readable
- * without stretching the skeleton down the whole page.
- */
-function updateSpineFill(entry: TocEntry | undefined): void {
-  if (!entry) {
-    tocSpineFill.style.height = '0px'
-    return
-  }
-  const ticksTop = tocTicks.getBoundingClientRect().top
-  const dotBox = entry.tick.getBoundingClientRect()
-  const center = dotBox.top - ticksTop + dotBox.height / 2
-  tocSpineFill.style.height = `${Math.max(0, center)}px`
 }
 
 function scrollToSlug(slug: string): void {

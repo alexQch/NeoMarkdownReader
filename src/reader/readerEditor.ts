@@ -632,9 +632,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     <div id="toc-rail" class="toc-rail" tabindex="0" role="button"
          aria-label="Table of contents" aria-controls="toc-panel"
          aria-expanded="false">
-      <span class="toc-spine" aria-hidden="true">
-        <span id="toc-spine-fill" class="toc-spine-fill"></span>
-      </span>
+      <span class="toc-spine" aria-hidden="true"></span>
       <div id="toc-ticks" class="toc-ticks" aria-hidden="true"></div>
     </div>
     <aside id="toc-panel" class="toc-panel">
