@@ -16,9 +16,10 @@ the target note in the same reader.
 - Case-insensitive basename resolution plus folder-relative/path-suffix
   resolution, with deterministic ambiguity handling.
 - Frontmatter `title`, `aliases`, `tags`; `#inline/tags`; `^block-id` anchors.
-- Hover-expanding table-of-contents rail: a slim minimap of section ticks plus a
-  reading-position dot that opens the full outline on hover (click to pin,
-  `Esc` to close).
+- Hover-expanding table of contents: a small, vertically centred dot cluster
+  (large dot for H1, medium for H2, small for H3; H4+ ignored) with a
+  reading-progress hairline, that opens the full outline on hover (click to
+  pin, `Esc` to close).
 - Backlinks footer, unresolved-link placeholders, and "create note" from a
   broken wikilink.
 - Syntax highlighting, GFM (tables, task lists, footnotes), and KaTeX math.

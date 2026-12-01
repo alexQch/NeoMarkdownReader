@@ -27,7 +27,7 @@ button {
 }
 
 body.has-toc .reader {
-  padding-left: 60px;
+  padding-left: 44px;
 }
 
 .toolbar {
@@ -109,12 +109,10 @@ body.has-toc .reader {
 
 .toc-shell {
   position: fixed;
-  top: 84px;
-  bottom: 22px;
-  left: 4px;
+  left: 8px;
+  top: 50%;
   z-index: 20;
-  display: flex;
-  align-items: stretch;
+  transform: translateY(-50%);
   pointer-events: none;
 }
 
@@ -124,8 +122,11 @@ body.has-toc .reader {
 
 .toc-rail {
   position: relative;
-  width: 34px;
-  border-radius: 17px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 9px;
+  border-radius: 16px;
   outline: none;
   pointer-events: auto;
   transition: background-color 0.16s ease, box-shadow 0.16s ease;
@@ -134,7 +135,7 @@ body.has-toc .reader {
 .toc-rail:hover,
 .toc-rail:focus-visible,
 .toc-shell.is-pinned .toc-rail {
-  background: color-mix(in srgb, var(--vscode-editorWidget-background) 65%, transparent);
+  background: color-mix(in srgb, var(--vscode-editorWidget-background) 70%, transparent);
   box-shadow: 0 0 0 1px var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.18));
 }
 
@@ -143,92 +144,115 @@ body.has-toc .reader {
   outline-offset: 2px;
 }
 
-.toc-rail-line {
+.toc-spine {
   position: absolute;
-  top: 8px;
-  right: 9px;
-  bottom: 8px;
+  top: 12px;
+  bottom: 12px;
+  left: 50%;
   width: 1px;
-  background: var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.32));
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vscode-descriptionForeground) 24%, transparent);
+  opacity: 0.55;
+  transition: opacity 0.16s ease;
+}
+
+.toc-rail:hover .toc-spine,
+.toc-shell.is-pinned .toc-spine {
+  opacity: 1;
+}
+
+.toc-spine-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vscode-textLink-foreground) 55%, transparent);
+  transition: height 0.2s ease, background-color 0.16s ease;
 }
 
 .toc-ticks {
-  position: absolute;
-  top: 8px;
-  right: 0;
-  bottom: 8px;
-  left: 0;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-.toc-tick {
-  position: absolute;
-  right: 9px;
-  height: 2px;
-  border-radius: 999px;
+.toc-dot {
+  display: block;
+  width: calc(var(--dot-size-base, 7px) * var(--dot-scale, 1));
+  height: calc(var(--dot-size-base, 7px) * var(--dot-scale, 1));
+  margin: var(--dot-gap, var(--dot-gap-base, 5px)) 0;
+  border-radius: 50%;
   background: var(--vscode-descriptionForeground, #8b949e);
-  opacity: 0.4;
-  transform: translateY(-50%);
+  opacity: 0.5;
   cursor: pointer;
-  transition: width 0.16s ease, background-color 0.16s ease, opacity 0.16s ease;
+  transition: opacity 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
 }
 
-.toc-tick.toc-level-1 {
-  width: 13px;
+.toc-dot.is-group-start {
+  margin-top: calc(
+    var(--dot-gap, var(--dot-gap-base, 5px)) + var(--group-gap, 6px)
+  );
 }
 
-.toc-tick.toc-level-2 {
-  width: 10px;
-}
-
-.toc-tick.toc-level-3 {
-  width: 7px;
-}
-
-.toc-tick.toc-level-4 {
-  width: 5px;
-}
-
-.toc-shell:hover .toc-tick {
+.toc-dot.toc-level-1 {
+  --dot-size-base: 10px;
+  --dot-gap-base: 6px;
   opacity: 0.62;
 }
 
-.toc-shell:hover .toc-tick:hover {
-  width: 20px;
+.toc-dot.toc-level-2 {
+  --dot-size-base: 7px;
+  --dot-gap-base: 5px;
+}
+
+.toc-dot.toc-level-3 {
+  --dot-size-base: 5px;
+  --dot-gap-base: 4px;
+}
+
+.toc-rail:hover .toc-dot {
+  opacity: 0.72;
+}
+
+.toc-rail:hover .toc-spine-fill,
+.toc-shell.is-pinned .toc-spine-fill {
+  background: color-mix(in srgb, var(--vscode-textLink-foreground) 78%, transparent);
+}
+
+.toc-rail:hover .toc-dot.toc-level-1 {
+  opacity: 0.85;
+}
+
+.toc-dot.is-passed {
+  opacity: 0.78;
+  background: color-mix(in srgb, var(--vscode-descriptionForeground) 70%, var(--vscode-editor-foreground));
+}
+
+.toc-rail:hover .toc-dot:hover {
   opacity: 1;
-  background: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+  transform: scale(1.3);
 }
 
-.toc-tick.is-current {
-  width: 20px;
+.toc-dot.is-current {
+  background: var(--vscode-textLink-foreground);
   opacity: 1;
-  background: var(--vscode-textLink-foreground);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--vscode-textLink-foreground) 45%, transparent);
-}
-
-.toc-cursor {
-  position: absolute;
-  right: 6px;
-  top: calc(8px + (100% - 16px) * var(--toc-progress, 0));
-  width: 6px;
-  height: 6px;
-  margin-top: -3px;
-  border-radius: 50%;
-  background: var(--vscode-textLink-foreground);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--vscode-textLink-foreground) 22%, transparent);
-  pointer-events: none;
-  transition: top 0.18s ease-out;
-}
-
-.toc-rail {
-  --toc-progress: 0;
+  transform: scale(1.15);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--vscode-textLink-foreground) 22%, transparent),
+    0 0 10px color-mix(in srgb, var(--vscode-textLink-foreground) 45%, transparent);
 }
 
 .toc-panel {
   position: absolute;
   top: var(--toc-panel-top, 0px);
-  left: 32px;
+  left: 30px;
   width: 252px;
-  max-height: 100%;
+  max-height: min(70vh, calc(100vh - 24px));
   overflow: auto;
   padding: 12px 8px 12px 12px;
   border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.22));
@@ -303,24 +327,15 @@ body.has-toc .reader {
   opacity: 1;
 }
 
-.toc-level-2 {
+.toc-link.toc-level-2 {
   padding-left: 18px;
 }
 
-.toc-level-3 {
+.toc-link.toc-level-3 {
   padding-left: 30px;
 }
 
-.toc-level-4 {
-  padding-left: 42px;
-}
 
-.markdown-body {
-  width: 100%;
-  max-width: 48rem;
-  font-size: calc(var(--vscode-font-size, 13px) * 1.08);
-  overflow-wrap: break-word;
-}
 
 .markdown-body > :first-child {
   margin-top: 0;
@@ -653,7 +668,7 @@ body.has-toc .reader {
   }
 
   body.has-toc .reader {
-    padding-left: 44px;
+    padding-left: 36px;
   }
 
   .markdown-body {
@@ -661,24 +676,32 @@ body.has-toc .reader {
   }
 
   .toc-shell {
-    top: 72px;
-    bottom: 12px;
-    left: 0;
-  }
-
-  .toc-rail {
-    width: 26px;
+    left: 2px;
   }
 
   .toc-panel {
-    left: 24px;
-    width: min(240px, calc(100vw - 44px));
+    left: 26px;
+    width: min(240px, calc(100vw - 36px));
   }
 
   .toolbar {
     align-items: flex-start;
     flex-direction: column;
     gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toc-dot,
+  .toc-spine,
+  .toc-spine-fill,
+  .toc-panel {
+    transition: none;
+  }
+
+  .toc-dot.is-current,
+  .toc-rail:hover .toc-dot:hover {
+    transform: none;
   }
 }
 

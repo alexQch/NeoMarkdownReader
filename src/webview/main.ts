@@ -50,10 +50,17 @@ interface WebviewState {
 
 interface TocEntry {
   slug: string
+  depth: number
   tick: HTMLElement
   link: HTMLElement
   heading: HTMLElement | null
 }
+
+const TOC_MAX_DEPTH = 3
+const TOC_MAX_DOTS = 40
+const TOC_COMPRESS_FROM = 12
+const TOC_MIN_PITCH = 9
+const TOC_CLUSTER_MAX_RATIO = 0.6
 
 let tocEntries: TocEntry[] = []
 let tocFrame = 0
@@ -71,6 +78,7 @@ const content = byId<HTMLElement>('content')
 const tocShell = byId<HTMLElement>('toc-shell')
 const tocRail = byId<HTMLElement>('toc-rail')
 const tocTicks = byId<HTMLElement>('toc-ticks')
+const tocSpineFill = byId<HTMLElement>('toc-spine-fill')
 const tocPanel = byId<HTMLElement>('toc-panel')
 const toc = byId<HTMLElement>('toc')
 const backlinks = byId<HTMLElement>('backlinks')
@@ -143,8 +151,7 @@ window.addEventListener('resize', () => {
   }
   resizeTimer = setTimeout(() => {
     resizeTimer = undefined
-    layoutToc()
-    updateTocState()
+    refreshTocLayout()
   }, 120)
 })
 
@@ -203,13 +210,11 @@ function positionPanel(pointerY?: number): void {
   if (panelHeight <= 0) {
     return
   }
-  const desired =
-    pointerY === undefined
-      ? 0
-      : pointerY - shellRect.top - Math.min(40, panelHeight / 3)
-  const maxTop = Math.max(0, shellRect.height - panelHeight)
-  const top = Math.min(maxTop, Math.max(0, desired))
-  tocShell.style.setProperty('--toc-panel-top', `${top}px`)
+  const margin = 12
+  const anchor = pointerY === undefined ? shellRect.top : pointerY - 34
+  const maxTop = window.innerHeight - panelHeight - margin
+  const top = Math.min(Math.max(margin, anchor), Math.max(margin, maxTop))
+  tocShell.style.setProperty('--toc-panel-top', `${top - shellRect.top}px`)
 }
 
 /**
@@ -289,8 +294,7 @@ function watchImages(): void {
       continue
     }
     image.addEventListener('load', () => {
-      layoutToc()
-      updateTocState()
+      refreshTocLayout()
     }, { once: true })
   }
 }
@@ -313,8 +317,8 @@ function renderToc(meta: RenderMeta): void {
   tocTicks.replaceChildren()
   tocEntries = []
 
-  const items = meta.toc.filter((item) => item.depth <= 4)
-  if (!meta.showToc || items.length === 0) {
+  const items = meta.toc.filter((item) => item.depth <= TOC_MAX_DEPTH)
+  if (!meta.showToc || items.length < 2) {
     tocShell.hidden = true
     document.body.classList.remove('has-toc')
     return
@@ -323,6 +327,7 @@ function renderToc(meta: RenderMeta): void {
   tocShell.hidden = false
   document.body.classList.add('has-toc')
 
+  let previousDepth = 0
   for (const item of items) {
     const link = document.createElement('a')
     link.className = `toc-link toc-level-${item.depth}`
@@ -337,17 +342,27 @@ function renderToc(meta: RenderMeta): void {
     })
     toc.appendChild(link)
 
-    const tick = document.createElement('span')
-    tick.className = `toc-tick toc-level-${item.depth}`
-    tick.dataset.slug = item.slug
-    tick.title = item.text
-    tick.addEventListener('click', () => {
+    const dot = document.createElement('span')
+    dot.className = `toc-dot toc-level-${item.depth}`
+    if (previousDepth > 0 && item.depth < previousDepth) {
+      dot.classList.add('is-group-start')
+    }
+    dot.dataset.slug = item.slug
+    dot.title = item.text
+    dot.addEventListener('click', () => {
       scrollToSlug(item.slug)
       suppressUntilPointerLeaves()
     })
-    tocTicks.appendChild(tick)
+    tocTicks.appendChild(dot)
 
-    tocEntries.push({ slug: item.slug, tick, link, heading: null })
+    tocEntries.push({
+      slug: item.slug,
+      depth: item.depth,
+      tick: dot,
+      link,
+      heading: null
+    })
+    previousDepth = item.depth
   }
 
   tocShell.classList.remove('is-suppressed')
@@ -355,26 +370,118 @@ function renderToc(meta: RenderMeta): void {
   tocRail.setAttribute('aria-expanded', 'false')
   tocShell.style.setProperty('--toc-panel-top', '0px')
   requestAnimationFrame(() => {
-    layoutToc()
-    updateTocState()
+    refreshTocLayout()
     positionPanel()
   })
 }
 
-function layoutToc(): void {
-  if (tocShell.hidden) {
+/** Height the centred cluster may occupy: 60% of the viewport, with margins. */
+function tocAvailableHeight(): number {
+  return Math.max(
+    150,
+    Math.min(window.innerHeight * TOC_CLUSTER_MAX_RATIO, window.innerHeight - 150)
+  )
+}
+
+/**
+ * Rebuild the visible dot set and its rhythm. Called on render and resize so the
+ * cluster always fits and stays centred, whatever the heading count or window.
+ */
+function refreshTocLayout(): void {
+  if (tocShell.hidden || tocEntries.length === 0) {
     return
   }
-  const documentHeight = Math.max(1, document.documentElement.scrollHeight)
+  const available = tocAvailableHeight()
+  applyTocCapacity(available)
+  applyTocMetrics(available)
+  updateTocState()
+}
+
+/**
+ * Beyond what fits at a legible pitch, thin out the deepest levels first so the
+ * cluster never turns into a wall of dots.
+ */
+function applyTocCapacity(available: number): void {
+  const capacity = Math.max(4, Math.floor(available / TOC_MIN_PITCH))
+  const visible = selectVisibleEntries(tocEntries, capacity)
   for (const entry of tocEntries) {
-    entry.heading = document.getElementById(entry.slug)
-    if (!entry.heading) {
-      continue
-    }
-    const top = entry.heading.getBoundingClientRect().top + window.scrollY
-    const percent = Math.min(100, Math.max(0, (top / documentHeight) * 100))
-    entry.tick.style.top = `${percent}%`
+    const show = visible.has(entry)
+    entry.tick.hidden = !show
+    entry.link.hidden = !show
   }
+}
+
+function selectVisibleEntries(
+  entries: TocEntry[],
+  capacity: number
+): Set<TocEntry> {
+  if (entries.length <= capacity) {
+    return new Set(entries)
+  }
+  const majors = entries.filter((entry) => entry.depth <= 2)
+  if (majors.length >= capacity) {
+    return spread(majors, capacity)
+  }
+  const minors = entries.filter((entry) => entry.depth > 2)
+  const keptMinors = spread(minors, capacity - majors.length)
+  return new Set(
+    entries.filter((entry) => entry.depth <= 2 || keptMinors.has(entry))
+  )
+}
+
+/** Evenly pick `count` items, always keeping the first and last. */
+function spread<T>(list: T[], count: number): Set<T> {
+  if (count <= 0) {
+    return new Set()
+  }
+  if (list.length <= count) {
+    return new Set(list)
+  }
+  const picked = new Set<T>()
+  for (let index = 0; index < count; index += 1) {
+    const position = count === 1
+      ? 0
+      : Math.round((index * (list.length - 1)) / (count - 1))
+    picked.add(list[position])
+  }
+  return picked
+}
+
+/**
+ * Compress spacing, then dot size, until the measured cluster fits. Measuring
+ * after layout keeps the result correct across fonts and DPI scaling.
+ */
+function applyTocMetrics(available: number): void {
+  const count = tocEntries.filter((entry) => !entry.tick.hidden).length
+  let scale = count <= TOC_COMPRESS_FROM
+    ? 1
+    : Math.max(0.6, 1 - (count - TOC_COMPRESS_FROM) / (TOC_MAX_DOTS * 1.5))
+  let gap = count <= TOC_COMPRESS_FROM ? Number.NaN : 4
+
+  tocRail.style.setProperty('--dot-scale', String(scale))
+  tocRail.style.removeProperty('--dot-gap')
+  tocRail.style.removeProperty('--group-gap')
+
+  for (let pass = 0; pass < 16 && clusterHeight() > available; pass += 1) {
+    if (Number.isNaN(gap)) {
+      gap = 4
+    } else if (gap > 1) {
+      gap = Math.max(1, gap - 0.6)
+    } else {
+      scale = Math.max(0.55, scale - 0.08)
+      tocRail.style.setProperty('--dot-scale', String(scale))
+    }
+    tocRail.style.setProperty('--dot-gap', `${gap}px`)
+    tocRail.style.setProperty('--group-gap', `${Math.max(2, gap * 1.8)}px`)
+  }
+}
+
+function clusterHeight(): number {
+  return tocTicks.getBoundingClientRect().height
+}
+
+function visibleTocEntries(): TocEntry[] {
+  return tocEntries.filter((entry) => !entry.tick.hidden)
 }
 
 function scheduleTocUpdate(): void {
@@ -388,12 +495,18 @@ function scheduleTocUpdate(): void {
 }
 
 function updateTocState(): void {
-  if (tocShell.hidden || tocEntries.length === 0) {
+  if (tocShell.hidden) {
     return
   }
+  const entries = visibleTocEntries()
+  if (entries.length === 0) {
+    return
+  }
+
   const probe = window.scrollY + Math.min(window.innerHeight * 0.3, 220)
   let current = -1
-  tocEntries.forEach((entry, index) => {
+
+  entries.forEach((entry, index) => {
     entry.heading ??= document.getElementById(entry.slug)
     if (!entry.heading) {
       return
@@ -403,18 +516,38 @@ function updateTocState(): void {
       current = index
     }
   })
-  tocEntries.forEach((entry, index) => {
-    const active = index === current
-    entry.tick.classList.toggle('is-current', active)
-    entry.link.classList.toggle('is-current', active)
-  })
 
-  const maxScroll = Math.max(
-    1,
-    document.documentElement.scrollHeight - window.innerHeight
-  )
-  const progress = Math.min(1, Math.max(0, window.scrollY / maxScroll))
-  tocRail.style.setProperty('--toc-progress', progress.toFixed(4))
+  // Before any heading has crossed the probe, the first section is current.
+  if (current < 0) {
+    current = 0
+  }
+
+  for (const entry of tocEntries) {
+    const index = entries.indexOf(entry)
+    const active = index === current
+    const passed = index !== -1 && index < current
+    entry.tick.classList.toggle('is-current', active)
+    entry.tick.classList.toggle('is-passed', passed)
+    entry.link.classList.toggle('is-current', active)
+    entry.link.classList.toggle('is-passed', passed)
+  }
+
+  updateSpineFill(entries[current])
+}
+
+/**
+ * Fill the in-cluster hairline up to the active dot so progress stays readable
+ * without stretching the skeleton down the whole page.
+ */
+function updateSpineFill(entry: TocEntry | undefined): void {
+  if (!entry) {
+    tocSpineFill.style.height = '0px'
+    return
+  }
+  const ticksTop = tocTicks.getBoundingClientRect().top
+  const dotBox = entry.tick.getBoundingClientRect()
+  const center = dotBox.top - ticksTop + dotBox.height / 2
+  tocSpineFill.style.height = `${Math.max(0, center)}px`
 }
 
 function scrollToSlug(slug: string): void {
