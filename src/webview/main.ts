@@ -62,6 +62,7 @@ const TOC_MIN_RHYTHM = 0.3
 const TOC_MIN_SCALE = 0.7
 const TOC_CLUSTER_MAX_RATIO = 0.6
 const TOC_HOVER_GRACE_MS = 320
+const TOC_SUPPRESS_MAX_MS = 1500
 
 let tocEntries: TocEntry[] = []
 let tocFrame = 0
@@ -161,18 +162,29 @@ tocRail.addEventListener('pointermove', (event) => {
   positionPanel(event.clientY)
 })
 
+tocRail.addEventListener('focus', () => {
+  releaseTocSuppression()
+})
+
 /**
  * Keep the outline open while the pointer travels from the rail into the panel,
  * and close it with a short grace period so small excursions (diagonal moves,
  * overshooting a link) do not dismiss it mid-click.
  */
 let tocCloseTimer: ReturnType<typeof setTimeout> | undefined
+let tocSuppressTimer: ReturnType<typeof setTimeout> | undefined
+const tocSuppressionMoves = new Set<(event: PointerEvent) => void>()
 
 window.addEventListener('pointerover', (event) => {
   if (!isInsideToc(event.target)) {
     return
   }
   cancelTocClose()
+  // Moving onto the skeleton is a deliberate reopen request, even right after
+  // picking a section.
+  if (isInsideTocRail(event.target)) {
+    releaseTocSuppression()
+  }
   tocShell.classList.add('is-open')
 })
 
@@ -188,6 +200,10 @@ window.addEventListener('pointerout', (event) => {
 
 function isInsideToc(target: EventTarget | null): boolean {
   return target instanceof Node && tocShell.contains(target)
+}
+
+function isInsideTocRail(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('#toc-rail') !== null
 }
 
 function cancelTocClose(): void {
@@ -231,27 +247,43 @@ function suppressUntilPointerLeaves(): void {
   cancelTocClose()
   tocShell.classList.remove('is-open')
   tocShell.classList.add('is-suppressed')
-  const clear = (event: PointerEvent): void => {
-    const panelRect = tocPanel.getBoundingClientRect()
-    const railRect = tocRail.getBoundingClientRect()
-    const insidePanel =
-      event.clientX >= panelRect.left &&
-      event.clientX <= panelRect.right &&
-      event.clientY >= panelRect.top &&
-      event.clientY <= panelRect.bottom
-    const insideRail =
-      event.clientX >= railRect.left &&
-      event.clientX <= railRect.right &&
-      event.clientY >= railRect.top &&
-      event.clientY <= railRect.bottom
-    if (insidePanel || insideRail) {
+
+  const onMove = (event: PointerEvent): void => {
+    if (isInsidePanelBox(event)) {
       cancelTocClose()
       return
     }
-    tocShell.classList.remove('is-suppressed')
-    window.removeEventListener('pointermove', clear)
+    // Anywhere outside the panel's footprint means the user is done with this
+    // selection, so future hovers may reopen normally.
+    releaseTocSuppression()
   }
-  window.addEventListener('pointermove', clear)
+  window.addEventListener('pointermove', onMove)
+  tocSuppressionMoves.add(onMove)
+
+  // Safety net for users who never move the pointer again.
+  tocSuppressTimer = setTimeout(releaseTocSuppression, TOC_SUPPRESS_MAX_MS)
+}
+
+function isInsidePanelBox(event: PointerEvent): boolean {
+  const rect = tocPanel.getBoundingClientRect()
+  return (
+    event.clientX >= rect.left &&
+    event.clientX <= rect.right &&
+    event.clientY >= rect.top &&
+    event.clientY <= rect.bottom
+  )
+}
+
+function releaseTocSuppression(): void {
+  if (tocSuppressTimer) {
+    clearTimeout(tocSuppressTimer)
+    tocSuppressTimer = undefined
+  }
+  for (const onMove of tocSuppressionMoves) {
+    window.removeEventListener('pointermove', onMove)
+  }
+  tocSuppressionMoves.clear()
+  tocShell.classList.remove('is-suppressed')
 }
 
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
@@ -366,7 +398,7 @@ function renderToc(meta: RenderMeta): void {
     })
   }
 
-  tocShell.classList.remove('is-suppressed')
+  releaseTocSuppression()
   tocShell.classList.remove('is-open')
   cancelTocClose()
   tocShell.style.setProperty('--toc-panel-top', '0px')
