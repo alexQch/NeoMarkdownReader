@@ -150,3 +150,38 @@ describe('block ids', () => {
     expect(result.html).toContain('data-line="1"')
   })
 })
+
+describe('source line mapping', () => {
+  it('tags block elements so a click can be mapped to the source line', async () => {
+    const index = new NoteIndex()
+    const markdown = [
+      '# Title',
+      '',
+      'Paragraph one.',
+      '',
+      '- item a',
+      '- item b',
+      '',
+      '> quoted',
+      '',
+      '```js',
+      'const x = 1',
+      '```',
+      '',
+      '| h |',
+      '| - |',
+      '| c |'
+    ].join('\n')
+    const note = makeNote('lines.md', markdown)
+    index.set(note)
+
+    const result = await renderMarkdown(markdown, { note, index })
+    expect(result.html).toContain('<h1 data-line="1" id="title">')
+    expect(result.html).toContain('<p data-line="3">Paragraph one.</p>')
+    expect(result.html).toContain('<li data-line="5">item a</li>')
+    expect(result.html).toContain('<li data-line="6">item b</li>')
+    expect(result.html).toContain('<blockquote data-line="8">')
+    expect(result.html).toMatch(/<pre data-line="10">/)
+    expect(result.html).toContain('<td data-line="16">c</td>')
+  })
+})

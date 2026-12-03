@@ -262,6 +262,10 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         }
         return
       }
+      case 'openSource': {
+        await this.openSource(document, asNumber(message.line))
+        return
+      }
       case 'sourceLine': {
         const resolve = this.sourceLineWaiters.get(noteId)
         if (resolve) {

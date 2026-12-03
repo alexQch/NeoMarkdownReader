@@ -244,16 +244,38 @@ function remarkBlockAnchors() {
   }
 }
 
+/**
+ * Block-level tags that map back to a source line. Used for scroll anchoring and
+ * for jumping to the editor from a double-click.
+ */
+const SOURCE_LINE_TAGS = new Set([
+  'p',
+  'li',
+  'blockquote',
+  'pre',
+  'td',
+  'th',
+  'dd',
+  'dt',
+  'figcaption',
+  'caption',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6'
+])
+
 function rehypeSourceLines() {
   return (tree: HastRoot): void => {
     visit(tree, 'element', (node: Element) => {
-      if (
-        /^h[1-6]$/.test(node.tagName) &&
-        node.position?.start.line !== undefined
-      ) {
-        node.properties ??= {}
-        node.properties.dataLine = node.position.start.line
+      const line = node.position?.start.line
+      if (line === undefined || !SOURCE_LINE_TAGS.has(node.tagName)) {
+        return
       }
+      node.properties ??= {}
+      node.properties.dataLine = line
     })
   }
 }

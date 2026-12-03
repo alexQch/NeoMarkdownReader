@@ -83,6 +83,24 @@ const tocPanel = byId<HTMLElement>('toc-panel')
 const toc = byId<HTMLElement>('toc')
 const backlinks = byId<HTMLElement>('backlinks')
 
+// Double-clicking the note opens the text editor at that point, mirroring the
+// "jump back to the source" affordance without any chrome.
+content.addEventListener('dblclick', (event) => {
+  const target = event.target
+  if (!(target instanceof Element)) {
+    return
+  }
+  if (target.closest('a, button, .backlinks')) {
+    return
+  }
+  const line = sourceLineFor(target)
+  if (line === undefined) {
+    return
+  }
+  window.getSelection()?.removeAllRanges()
+  vscode.postMessage({ type: 'openSource', line })
+})
+
 content.addEventListener('click', (event) => {
   const element = event.target
   if (!(element instanceof Element)) {
@@ -708,6 +726,19 @@ function headings(): HTMLElement[] {
   return Array.from(
     content.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')
   )
+}
+
+function sourceLineFor(element: Element): number | undefined {
+  const block = element.closest<HTMLElement>('[data-line]')
+  if (!block) {
+    return undefined
+  }
+  const line = numberFromDataset(block.dataset.line)
+  if (line !== undefined) {
+    return line
+  }
+  const heading = element.closest<HTMLElement>('h1, h2, h3, h4, h5, h6')
+  return heading ? numberFromDataset(heading.dataset.line) : undefined
 }
 
 function numberFromDataset(value: string | undefined): number | undefined {

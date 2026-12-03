@@ -47,10 +47,15 @@ completion/hover/rename rewriting, tag explorer. Those are the next phases.
    }
    ```
 
-Reader is read-only by design: use the **Open Markdown Source** button in the
-editor title bar (or `Reopen Editor With…` → **Text Editor**) to edit. It opens
-the text editor at the section you were reading. The reader re-renders as you
-type in the source editor.
+Reader is read-only by design. Two ways back to the source:
+
+- **Double-click any text** in the reader to open the Markdown source at that
+  paragraph, list item, table cell, code block or heading.
+- Use the **Open Markdown Source** button in the editor title bar (or
+  `Reopen Editor With…` → **Text Editor**), which opens the source at the
+  section you were reading.
+
+The reader re-renders as you type in the source editor.
 
 Wikilink resolution follows the note filename (not frontmatter title), so vaults
 stay portable to Foam and Obsidian.
