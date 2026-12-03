@@ -551,14 +551,11 @@ function updateTocState(): void {
     current = 0
   }
 
+  // Dots keep a single neutral look; only the current section is tinted.
   for (const entry of tocEntries) {
-    const index = entries.indexOf(entry)
-    const active = index === current
-    const passed = index !== -1 && index < current
+    const active = entries.indexOf(entry) === current
     entry.tick.classList.toggle('is-current', active)
-    entry.tick.classList.toggle('is-passed', passed)
     entry.link.classList.toggle('is-current', active)
-    entry.link.classList.toggle('is-passed', passed)
   }
 }
 

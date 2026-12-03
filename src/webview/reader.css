@@ -212,11 +212,6 @@ body.has-toc .reader {
   opacity: 0.85;
 }
 
-.toc-dot.is-passed {
-  opacity: 0.78;
-  background: color-mix(in srgb, var(--vscode-descriptionForeground) 70%, var(--vscode-editor-foreground));
-}
-
 .toc-dot.is-current {
   background: var(--vscode-textLink-foreground);
   opacity: 1;

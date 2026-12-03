@@ -18,9 +18,10 @@ the target note in the same reader.
 - Frontmatter `title`, `aliases`, `tags`; `#inline/tags`; `^block-id` anchors.
 - Hover-expanding table of contents: a small, vertically centred dot cluster
   where both dot size and spacing encode depth (8px dot with 7px lead for H1,
-  5px with 5px for H2, 3px with 4px for H3; H4+ ignored). The dots are a read-only progress
-  indicator: hovering the skeleton reveals the outline, and you jump by
-  clicking a section there. The outline stays open while the pointer travels
+  5px with 5px for H2, 3px with 4px for H3; H4+ ignored). The dots are a
+  read-only progress indicator — the current section is tinted, the rest stay
+  neutral: hovering the skeleton reveals the outline, and you jump by clicking
+  a section there. The outline stays open while the pointer travels
   from the skeleton into it (a hover bridge covers the gap, plus a short close
   grace period).
 - Backlinks footer, unresolved-link placeholders, and "create note" from a
