@@ -84,6 +84,14 @@ export function activate(context: vscode.ExtensionContext): NeoReaderApi {
         )
       }
     ),
+    vscode.commands.registerCommand('neoMd.openSource', async () => {
+      const uri = activeReaderUri()
+      if (!uri) {
+        return
+      }
+      const document = await vscode.workspace.openTextDocument(uri)
+      await provider.openSourceFor(document)
+    }),
     vscode.commands.registerCommand('neoMd.rebuildIndex', async () => {
       await index.rebuild()
       void vscode.window.showInformationMessage(
@@ -134,6 +142,15 @@ export function deactivate(): Thenable<void> | undefined {
   const index = activeIndex
   activeIndex = undefined
   return index?.shutdown()
+}
+
+/** URI of the note in the active reader tab, if one is focused. */
+function activeReaderUri(): vscode.Uri | undefined {
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input
+  return input instanceof vscode.TabInputCustom &&
+    input.viewType === READER_VIEW_TYPE
+    ? input.uri
+    : undefined
 }
 
 function asUri(value: unknown): vscode.Uri | undefined {

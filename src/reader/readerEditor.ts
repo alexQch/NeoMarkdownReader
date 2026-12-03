@@ -23,6 +23,10 @@ interface PendingReveal {
 
 export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
   private readonly panelsByNote = new Map<string, vscode.WebviewPanel>()
+  private readonly sourceLineWaiters = new Map<
+    string,
+    (line: number | undefined) => void
+  >()
   private readonly pendingReveal = new Map<string, PendingReveal>()
   private readonly renderWaiters = new Map<
     string,
@@ -98,8 +102,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
             toc: showToc ? result.toc : [],
             showToc,
             showBacklinks,
-            backlinks: showBacklinks ? result.backlinks : [],
-            unresolved: result.unresolved
+            backlinks: showBacklinks ? result.backlinks : []
           }
         })
 
@@ -259,8 +262,12 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         }
         return
       }
-      case 'openSource': {
-        await this.openSource(document, asNumber(message.line))
+      case 'sourceLine': {
+        const resolve = this.sourceLineWaiters.get(noteId)
+        if (resolve) {
+          this.sourceLineWaiters.delete(noteId)
+          resolve(asNumber(message.line))
+        }
         return
       }
       case 'openNote': {
@@ -407,6 +414,39 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     this.pendingReveal.set(noteId, { line })
     await vscode.commands.executeCommand('vscode.openWith', uri, READER_VIEW_TYPE, {
       preview: false
+    })
+  }
+
+  /**
+   * Reveal the note in a text editor. The reader reports which heading is on
+   * screen so the editor lands near the same place, without needing any chrome
+   * in the reader itself.
+   */
+  async openSourceFor(document: vscode.TextDocument): Promise<void> {
+    const noteId =
+      this.index.noteIdFor(document.uri) ?? baseName(document.uri.path)
+    const line = await this.requestVisibleLine(noteId)
+    await this.openSource(document, line)
+  }
+
+  private requestVisibleLine(noteId: string): Promise<number | undefined> {
+    const panel = this.panelsByNote.get(noteId)
+    if (!panel) {
+      return Promise.resolve(undefined)
+    }
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = (line: number | undefined): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        clearTimeout(timer)
+        resolve(line)
+      }
+      const timer = setTimeout(() => finish(undefined), 400)
+      this.sourceLineWaiters.set(noteId, finish)
+      void panel.webview.postMessage({ type: 'requestSourceLine' })
     })
   }
 
@@ -613,16 +653,6 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
 </head>
 <body>
   <div class="reader">
-    <header class="toolbar">
-      <div class="toolbar-titles">
-        <h1 id="doc-title">Neo Reader</h1>
-        <div id="doc-path" class="doc-path"></div>
-      </div>
-      <div class="toolbar-actions">
-        <span id="doc-stats" class="doc-stats"></span>
-        <button id="open-source" class="toolbar-button" type="button" title="Open the Markdown source">Open source</button>
-      </div>
-    </header>
     <main id="content" class="markdown-body" tabindex="-1">
       <p class="loading">Loading…</p>
     </main>

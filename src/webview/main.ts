@@ -22,7 +22,6 @@ interface RenderMeta {
   showToc: boolean
   showBacklinks: boolean
   backlinks: BacklinkItem[]
-  unresolved: number
 }
 
 interface RenderMessage {
@@ -83,10 +82,6 @@ const tocTicks = byId<HTMLElement>('toc-ticks')
 const tocPanel = byId<HTMLElement>('toc-panel')
 const toc = byId<HTMLElement>('toc')
 const backlinks = byId<HTMLElement>('backlinks')
-const docTitle = byId<HTMLElement>('doc-title')
-const docPath = byId<HTMLElement>('doc-path')
-const docStats = byId<HTMLElement>('doc-stats')
-const openSource = byId<HTMLButtonElement>('open-source')
 
 content.addEventListener('click', (event) => {
   const element = event.target
@@ -120,13 +115,6 @@ content.addEventListener('click', (event) => {
   if (href) {
     vscode.postMessage({ type: 'openHref', href })
   }
-})
-
-openSource.addEventListener('click', () => {
-  vscode.postMessage({
-    type: 'openSource',
-    line: firstVisibleHeadingLine()
-  })
 })
 
 let scrollTimer: ReturnType<typeof setTimeout> | undefined
@@ -291,6 +279,10 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
   if (!isRecord(message) || typeof message.type !== 'string') {
     return
   }
+  if (message.type === 'requestSourceLine') {
+    vscode.postMessage({ type: 'sourceLine', line: firstVisibleHeadingLine() })
+    return
+  }
   if (message.type === 'render') {
     render(message as unknown as RenderMessage)
   } else if (message.type === 'reveal') {
@@ -340,12 +332,6 @@ function watchImages(): void {
 }
 
 function renderMeta(meta: RenderMeta): void {
-  docTitle.textContent = meta.title
-  docPath.textContent = meta.path
-  docStats.textContent =
-    meta.unresolved > 0
-      ? `${meta.unresolved} unresolved link${meta.unresolved === 1 ? '' : 's'}`
-      : ''
   document.title = meta.title
 
   renderToc(meta)
@@ -632,7 +618,6 @@ function showError(message: ErrorMessage): void {
   content.appendChild(error)
   tocShell.hidden = true
   document.body.classList.remove('has-toc')
-  docStats.textContent = ''
   backlinks.hidden = true
 }
 

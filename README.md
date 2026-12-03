@@ -46,8 +46,9 @@ completion/hover/rename rewriting, tag explorer. Those are the next phases.
    }
    ```
 
-Reader is read-only by design: use **Open source** in the reader toolbar (or
-`Reopen Editor With…` → **Text Editor**) to edit. The reader re-renders as you
+Reader is read-only by design: use the **Open Markdown Source** button in the
+editor title bar (or `Reopen Editor With…` → **Text Editor**) to edit. It opens
+the text editor at the section you were reading. The reader re-renders as you
 type in the source editor.
 
 Wikilink resolution follows the note filename (not frontmatter title), so vaults

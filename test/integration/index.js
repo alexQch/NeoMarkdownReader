@@ -19,6 +19,7 @@ async function run() {
 
   const commands = await vscode.commands.getCommands(true)
   assert.ok(commands.includes('neoMd.openReader'), 'openReader command is registered')
+  assert.ok(commands.includes('neoMd.openSource'), 'openSource command is registered')
 
   const folder = vscode.workspace.workspaceFolders[0]
   const sourceUri = vscode.Uri.joinPath(folder.uri, 'notes', 'source.md')
@@ -36,6 +37,14 @@ async function run() {
   assert.strictEqual(ack.headings, 1, `expected one heading, got ${ack.headings}`)
   assert.strictEqual(ack.links, 2, `expected two wikilinks, got ${ack.links}`)
   assert.strictEqual(ack.title, 'Source')
+
+  // The reader has no chrome, so switching to the source uses the title-bar
+  // command; it must land on the same note in a text editor.
+  await vscode.commands.executeCommand('neoMd.openSource')
+  const editor = vscode.window.activeTextEditor
+  assert.ok(editor, 'openSource activated a text editor')
+  assert.strictEqual(editor.document.uri.toString(), sourceUri.toString())
+  assert.strictEqual(editor.document.languageId, 'markdown')
   console.log('Neo integration checks passed')
 }
 

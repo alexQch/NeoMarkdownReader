@@ -30,74 +30,6 @@ body.has-toc .reader {
   padding-left: 44px;
 }
 
-.toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 18px 0 12px;
-  background: var(--vscode-editor-background);
-  border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.25));
-}
-
-.toolbar-titles {
-  min-width: 0;
-}
-
-.toolbar h1 {
-  margin: 0;
-  font-size: 1.12em;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.doc-path {
-  margin-top: 3px;
-  font-family: var(--vscode-editor-font-family);
-  font-size: 0.76em;
-  color: var(--vscode-descriptionForeground);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-shrink: 0;
-}
-
-.doc-stats {
-  font-size: 0.78em;
-  color: var(--vscode-editorWarning-foreground);
-}
-
-.toolbar-button {
-  border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 4px;
-  padding: 5px 12px;
-  background: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
-  font-size: 0.8em;
-  cursor: pointer;
-}
-
-.toolbar-button:hover {
-  background: var(--vscode-button-hoverBackground);
-}
-
-.toolbar-button:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
-  outline-offset: 2px;
-}
-
 .markdown-body {
   width: 100%;
   max-width: 48rem;
@@ -668,11 +600,6 @@ body.has-toc .reader {
     width: min(240px, calc(100vw - 36px));
   }
 
-  .toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 10px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -688,7 +615,6 @@ body.has-toc .reader {
 }
 
 @media print {
-  .toolbar,
   .toc-shell,
   .backlinks {
     display: none;
