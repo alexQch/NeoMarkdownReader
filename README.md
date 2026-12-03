@@ -17,8 +17,8 @@ the target note in the same reader.
   resolution, with deterministic ambiguity handling.
 - Frontmatter `title`, `aliases`, `tags`; `#inline/tags`; `^block-id` anchors.
 - Hover-expanding table of contents: a small, vertically centred dot cluster
-  where both dot size and spacing encode depth (8px/13px lead for H1, 5px/10px
-  for H2, 3px/6px for H3; H4+ ignored). The dots are a read-only progress
+  where both dot size and spacing encode depth (8px dot with 7px lead for H1,
+  5px with 5px for H2, 3px with 4px for H3; H4+ ignored). The dots are a read-only progress
   indicator: hovering the skeleton reveals the outline, and you jump by
   clicking a section there. The outline stays open while the pointer travels
   from the skeleton into it (a hover bridge covers the gap, plus a short close
