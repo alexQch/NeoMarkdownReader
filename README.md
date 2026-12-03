@@ -21,9 +21,10 @@ the target note in the same reader.
   5px with 5px for H2, 3px with 4px for H3; H4+ ignored). The dots are a
   read-only progress indicator — the current section is tinted, the rest stay
   neutral: hovering the skeleton reveals the outline, and you jump by clicking
-  a section there. The outline stays open while the pointer travels
-  from the skeleton into it (a hover bridge covers the gap, plus a short close
-  grace period).
+  a section there. The outline is pinned to the skeleton — vertically centred on
+  it, so it never moves with the pointer — and stays open while the pointer
+  travels from the skeleton into it (a hover bridge covers the gap, plus a
+  short close grace period).
 - Backlinks footer, unresolved-link placeholders, and "create note" from a
   broken wikilink.
 - Syntax highlighting, GFM (tables, task lists, footnotes), and KaTeX math.

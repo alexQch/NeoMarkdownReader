@@ -145,10 +145,8 @@ window.addEventListener('resize', () => {
 })
 
 // The rail only indicates reading progress; the outline it reveals is the
-// navigation surface, so the dots themselves stay inert.
-tocRail.addEventListener('pointermove', (event) => {
-  positionPanel(event.clientY)
-})
+// navigation surface, so the dots themselves stay inert. The outline is pinned
+// to the cluster, so its position never follows the pointer.
 
 tocRail.addEventListener('focus', () => {
   releaseTocSuppression()
@@ -212,18 +210,19 @@ function scheduleTocClose(): void {
 }
 
 /**
- * Keep the panel next to the pointer so it stays reachable on a long rail.
+ * Pin the outline to the cluster: vertically centred on the skeleton, clamped to
+ * the viewport, so it never jumps around while the pointer moves.
  */
-function positionPanel(pointerY?: number): void {
+function positionPanel(): void {
   const shellRect = tocShell.getBoundingClientRect()
   const panelHeight = tocPanel.offsetHeight
   if (panelHeight <= 0) {
     return
   }
   const margin = 12
-  const anchor = pointerY === undefined ? shellRect.top : pointerY - 34
+  const centred = shellRect.top + shellRect.height / 2 - panelHeight / 2
   const maxTop = window.innerHeight - panelHeight - margin
-  const top = Math.min(Math.max(margin, anchor), Math.max(margin, maxTop))
+  const top = Math.min(Math.max(margin, centred), Math.max(margin, maxTop))
   tocShell.style.setProperty('--toc-panel-top', `${top - shellRect.top}px`)
 }
 
@@ -414,6 +413,7 @@ function refreshTocLayout(): void {
   applyTocCapacity(available)
   applyTocMetrics(available)
   updateTocState()
+  positionPanel()
 }
 
 /**
