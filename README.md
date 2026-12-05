@@ -91,7 +91,43 @@ honours `npm_config_https_proxy`:
 npm_config_https_proxy=http://127.0.0.1:7897 npm run test:integration
 ```
 
-Press <kbd>F5</kbd> to launch an Extension Development Host. `npm run watch`
-rebuilds on change. The integration test activates the extension against
-`test/fixtures/vault`, checks indexing and link resolution, opens the reader,
-and waits for the webview to confirm it rendered the note.
+Press <kbd>F5</kbd> and pick a launch configuration:
+
+| Configuration | Opens |
+| --- | --- |
+| **Run Neo (fixture vault)** | `test/fixtures/vault` — small, deterministic notes for checking behaviour |
+| **Run Neo (demo vault)** | `demo-vault` — wikilinks, aliases, CJK, math, code, backlinks |
+| **Run Neo Markdown Reader** | empty window, open any folder yourself |
+
+`npm run watch` rebuilds on change; the Extension Development Host reloads with
+<kbd>Cmd</kbd>+<kbd>R</kbd>.
+
+### Manual checklist
+
+In the Extension Development Host, open a Markdown file and press the
+`$(arrow-swap)` button in the editor title bar (or run **Neo: Toggle Reader /
+Source**):
+
+1. Scroll the text editor so a heading is at the top, toggle — the reader opens
+   with that block at the top.
+2. Toggle back — the editor returns to the same line, top-aligned. Repeat a few
+   times: the position must not drift.
+3. In the reader, hover the dot skeleton at the left edge — the outline appears,
+   pinned to the skeleton. Click a section to jump.
+4. Click a `[[wikilink]]`; an unresolved one offers **Create note**.
+5. Double-click text — it should select normally and **not** jump anywhere.
+6. Edit the source in another tab and confirm the reader re-renders, keeping
+   your scroll position.
+
+`test/fixtures/vault/notes/long.md` has headings on lines 1, 11, 21, … 81, which
+makes the position sync easy to eyeball.
+
+### What the tests cover
+
+- `npm test` — parser (wikilink tokenizing, frontmatter, tags, block ids),
+  resolver (basename/path/alias resolution, ambiguity, headings, blocks,
+  backlinks) and renderer (sanitization, KaTeX, highlighting, source-line tags).
+- `npm run test:integration` — activates the extension in a real host against
+  `test/fixtures/vault`, checks indexing and link resolution, opens the reader,
+  waits for the webview to confirm it rendered, then toggles
+  editor → reader → editor on `long.md` and asserts the position survives.
