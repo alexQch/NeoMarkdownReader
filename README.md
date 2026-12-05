@@ -47,15 +47,18 @@ completion/hover/rename rewriting, tag explorer. Those are the next phases.
    }
    ```
 
-Reader is read-only by design. Two ways back to the source:
+Reader is read-only by design. **Neo: Toggle Reader / Source** — the
+`$(arrow-swap)` button in the editor title bar, or the command palette — flips
+the active note between the reader and the text editor and carries your reading
+position both ways:
 
-- **Double-click any text** in the reader to open the Markdown source at that
-  paragraph, list item, table cell, code block or heading.
-- Use the **Open Markdown Source** button in the editor title bar (or
-  `Reopen Editor With…` → **Text Editor**), which opens the source at the
-  section you were reading.
+- Editor → Reader: the reader opens at the block that was at the top of the
+  editor viewport.
+- Reader → Editor: the editor opens, top-aligned, at the block that was at the
+  top of the reader.
 
-The reader re-renders as you type in the source editor.
+Switching back and forth is therefore stable, not drifting. The reader
+re-renders as you type in the source editor.
 
 Wikilink resolution follows the note filename (not frontmatter title), so vaults
 stay portable to Foam and Obsidian.

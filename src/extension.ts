@@ -68,29 +68,41 @@ export function activate(context: vscode.ExtensionContext): NeoReaderApi {
     vscode.commands.registerCommand(
       'neoMd.openReader',
       async (uri?: unknown) => {
-        const target =
-          asUri(uri) ?? vscode.window.activeTextEditor?.document.uri
+        const requested = asUri(uri)
+        const editor = vscode.window.activeTextEditor
+        const target = requested ?? editor?.document.uri
         if (!target) {
           void vscode.window.showInformationMessage(
             'Open a Markdown file first.'
           )
           return
         }
-        await vscode.commands.executeCommand(
-          'vscode.openWith',
-          target,
-          READER_VIEW_TYPE,
-          { preview: false }
-        )
+        // Carry the reading position when switching from that same document.
+        const line =
+          editor && editor.document.uri.toString() === target.toString()
+            ? topVisibleLine(editor)
+            : undefined
+        await provider.openReaderAt(target, line)
       }
     ),
-    vscode.commands.registerCommand('neoMd.openSource', async () => {
-      const uri = activeReaderUri()
-      if (!uri) {
+    vscode.commands.registerCommand('neoMd.toggle', async () => {
+      const readerUri = activeReaderUri()
+      if (readerUri) {
+        const document = await vscode.workspace.openTextDocument(readerUri)
+        await provider.openSourceFor(document)
         return
       }
-      const document = await vscode.workspace.openTextDocument(uri)
-      await provider.openSourceFor(document)
+      const editor = vscode.window.activeTextEditor
+      if (editor && editor.document.languageId === 'markdown') {
+        await provider.openReaderAt(
+          editor.document.uri,
+          topVisibleLine(editor)
+        )
+        return
+      }
+      void vscode.window.showInformationMessage(
+        'Open a Markdown file or the Neo Reader to toggle between them.'
+      )
     }),
     vscode.commands.registerCommand('neoMd.rebuildIndex', async () => {
       await index.rebuild()
@@ -151,6 +163,12 @@ function activeReaderUri(): vscode.Uri | undefined {
     input.viewType === READER_VIEW_TYPE
     ? input.uri
     : undefined
+}
+
+/** 1-based line at the top of the text editor's viewport. */
+function topVisibleLine(editor: vscode.TextEditor): number | undefined {
+  const range = editor.visibleRanges[0]
+  return range ? range.start.line + 1 : undefined
 }
 
 function asUri(value: unknown): vscode.Uri | undefined {

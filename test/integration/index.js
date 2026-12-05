@@ -19,7 +19,7 @@ async function run() {
 
   const commands = await vscode.commands.getCommands(true)
   assert.ok(commands.includes('neoMd.openReader'), 'openReader command is registered')
-  assert.ok(commands.includes('neoMd.openSource'), 'openSource command is registered')
+  assert.ok(commands.includes('neoMd.toggle'), 'toggle command is registered')
 
   const folder = vscode.workspace.workspaceFolders[0]
   const sourceUri = vscode.Uri.joinPath(folder.uri, 'notes', 'source.md')
@@ -38,14 +38,66 @@ async function run() {
   assert.strictEqual(ack.links, 2, `expected two wikilinks, got ${ack.links}`)
   assert.strictEqual(ack.title, 'Source')
 
-  // The reader has no chrome, so switching to the source uses the title-bar
-  // command; it must land on the same note in a text editor.
-  await vscode.commands.executeCommand('neoMd.openSource')
-  const editor = vscode.window.activeTextEditor
-  assert.ok(editor, 'openSource activated a text editor')
-  assert.strictEqual(editor.document.uri.toString(), sourceUri.toString())
-  assert.strictEqual(editor.document.languageId, 'markdown')
+  // Toggle from the reader back to the source, then back again, checking that
+  // the viewport line survives the round trip.
+  await vscode.commands.executeCommand('neoMd.toggle')
+  const source = await waitFor(
+    () => {
+      const editor = vscode.window.activeTextEditor
+      return editor?.document.uri.toString() === sourceUri.toString()
+        ? editor
+        : undefined
+    },
+    'toggle returned to the text editor'
+  )
+  assert.strictEqual(source.document.languageId, 'markdown')
+
+  const longUri = vscode.Uri.joinPath(folder.uri, 'notes', 'long.md')
+  const longDocument = await vscode.workspace.openTextDocument(longUri)
+  const longEditor = await vscode.window.showTextDocument(longDocument, {
+    preview: false
+  })
+  const targetLine = 19 // 1-based line 20 in the fixture
+  const position = new vscode.Position(targetLine, 0)
+  longEditor.selection = new vscode.Selection(position, position)
+  longEditor.revealRange(
+    new vscode.Range(position, position),
+    vscode.TextEditorRevealType.AtTop
+  )
+
+  const longRender = api.waitForReaderRender(longUri, 15000)
+  await vscode.commands.executeCommand('neoMd.toggle')
+  const longAck = await longRender
+  assert.ok(longAck.headings > 0, 'long note rendered in the reader')
+
+  await vscode.commands.executeCommand('neoMd.toggle')
+  const returned = await waitFor(
+    () => {
+      const editor = vscode.window.activeTextEditor
+      return editor?.document.uri.toString() === longUri.toString()
+        ? editor
+        : undefined
+    },
+    'toggle returned to the long note'
+  )
+  const returnedLine = returned.visibleRanges[0].start.line + 1
+  assert.ok(
+    Math.abs(returnedLine - 20) <= 3,
+    `expected to return near line 20, got ${returnedLine}`
+  )
   console.log('Neo integration checks passed')
+}
+
+async function waitFor(predicate, label, timeout = 10000) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    const value = await predicate()
+    if (value) {
+      return value
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error(`Timed out waiting for ${label}`)
 }
 
 module.exports = { run }

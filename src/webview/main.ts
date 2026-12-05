@@ -83,24 +83,6 @@ const tocPanel = byId<HTMLElement>('toc-panel')
 const toc = byId<HTMLElement>('toc')
 const backlinks = byId<HTMLElement>('backlinks')
 
-// Double-clicking the note opens the text editor at that point, mirroring the
-// "jump back to the source" affordance without any chrome.
-content.addEventListener('dblclick', (event) => {
-  const target = event.target
-  if (!(target instanceof Element)) {
-    return
-  }
-  if (target.closest('a, button, .backlinks')) {
-    return
-  }
-  const line = sourceLineFor(target)
-  if (line === undefined) {
-    return
-  }
-  window.getSelection()?.removeAllRanges()
-  vscode.postMessage({ type: 'openSource', line })
-})
-
 content.addEventListener('click', (event) => {
   const element = event.target
   if (!(element instanceof Element)) {
@@ -297,7 +279,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     return
   }
   if (message.type === 'requestSourceLine') {
-    vscode.postMessage({ type: 'sourceLine', line: firstVisibleHeadingLine() })
+    vscode.postMessage({ type: 'sourceLine', line: visibleSourceLine() })
     return
   }
   if (message.type === 'render') {
@@ -622,7 +604,9 @@ function reveal(message: RevealMessage): void {
   if (!element) {
     return
   }
-  element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  // Instant, top-aligned: the initial reveal should not animate from the top,
+  // and the top-most block is what gets reported back to the host.
+  element.scrollIntoView({ block: 'start' })
   element.classList.add('is-revealed')
   setTimeout(() => element?.classList.remove('is-revealed'), 1600)
   scheduleTocUpdate()
@@ -646,7 +630,7 @@ function elementForAnchor(anchor: string): HTMLElement | undefined {
 function saveState(): void {
   vscode.setState({
     anchor: currentAnchor(),
-    line: firstVisibleHeadingLine()
+    line: visibleSourceLine()
   } satisfies WebviewState)
 }
 
@@ -660,13 +644,22 @@ function currentAnchor(): string | undefined {
   return last?.id || last?.dataset.line
 }
 
-function firstVisibleHeadingLine(): number | undefined {
-  for (const heading of headings()) {
-    if (heading.getBoundingClientRect().top >= -8) {
-      return numberFromDataset(heading.dataset.line)
+/**
+ * Source line at the top of the viewport. Aligning reveals to the top edge keeps
+ * toggling between the reader and the editor stable: what you report is what
+ * gets revealed next time.
+ */
+function visibleSourceLine(): number | undefined {
+  const blocks = Array.from(
+    content.querySelectorAll<HTMLElement>('[data-line]')
+  )
+  for (const block of blocks) {
+    if (block.getBoundingClientRect().top >= -1) {
+      return numberFromDataset(block.dataset.line)
     }
   }
-  return undefined
+  const last = blocks[blocks.length - 1]
+  return last ? numberFromDataset(last.dataset.line) : undefined
 }
 
 function elementForLine(line: number): HTMLElement | undefined {
@@ -726,19 +719,6 @@ function headings(): HTMLElement[] {
   return Array.from(
     content.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')
   )
-}
-
-function sourceLineFor(element: Element): number | undefined {
-  const block = element.closest<HTMLElement>('[data-line]')
-  if (!block) {
-    return undefined
-  }
-  const line = numberFromDataset(block.dataset.line)
-  if (line !== undefined) {
-    return line
-  }
-  const heading = element.closest<HTMLElement>('h1, h2, h3, h4, h5, h6')
-  return heading ? numberFromDataset(heading.dataset.line) : undefined
 }
 
 function numberFromDataset(value: string | undefined): number | undefined {

@@ -44,8 +44,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     panel: vscode.WebviewPanel,
     _token: vscode.CancellationToken
   ): Promise<void> {
-    const noteId =
-      this.index.noteIdFor(document.uri) ?? baseName(document.uri.path)
+    const noteId = this.noteIdForUri(document.uri)
     const webview = panel.webview
     webview.options = {
       enableScripts: true,
@@ -262,10 +261,6 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         }
         return
       }
-      case 'openSource': {
-        await this.openSource(document, asNumber(message.line))
-        return
-      }
       case 'sourceLine': {
         const resolve = this.sourceLineWaiters.get(noteId)
         if (resolve) {
@@ -402,6 +397,32 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     await vscode.commands.executeCommand('vscode.open', uri)
   }
 
+  private noteIdForUri(uri: vscode.Uri): string {
+    return this.index.noteIdFor(uri) ?? baseName(uri.path)
+  }
+
+  /**
+   * Open (or focus) the reader for a note and, when a line is given, reveal it.
+   * Used by the toggle command to carry the editor's viewport across.
+   */
+  async openReaderAt(uri: vscode.Uri, line?: number): Promise<void> {
+    const noteId = this.noteIdForUri(uri)
+    const existing = this.panelsByNote.get(noteId)
+    if (existing) {
+      existing.reveal(existing.viewColumn)
+      if (line !== undefined) {
+        await existing.webview.postMessage({ type: 'reveal', line })
+      }
+      return
+    }
+    if (line !== undefined) {
+      this.pendingReveal.set(noteId, { line })
+    }
+    await vscode.commands.executeCommand('vscode.openWith', uri, READER_VIEW_TYPE, {
+      preview: false
+    })
+  }
+
   private async openNote(noteId: string, line?: number): Promise<void> {
     const uri = this.index.uriFor(noteId)
     if (!uri) {
@@ -427,9 +448,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
    * in the reader itself.
    */
   async openSourceFor(document: vscode.TextDocument): Promise<void> {
-    const noteId =
-      this.index.noteIdFor(document.uri) ?? baseName(document.uri.path)
-    const line = await this.requestVisibleLine(noteId)
+    const line = await this.requestVisibleLine(this.noteIdForUri(document.uri))
     await this.openSource(document, line)
   }
 
@@ -465,9 +484,11 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     if (line && line > 0) {
       const position = new vscode.Position(line - 1, 0)
       editor.selection = new vscode.Selection(position, position)
+      // Top-aligned so a reader -> source -> reader round trip lands on the
+      // same line instead of drifting toward the middle of the document.
       editor.revealRange(
         new vscode.Range(position, position),
-        vscode.TextEditorRevealType.InCenter
+        vscode.TextEditorRevealType.AtTop
       )
     }
   }

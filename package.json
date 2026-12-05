@@ -27,14 +27,14 @@
   "contributes": {
     "commands": [
       {
+        "command": "neoMd.toggle",
+        "title": "Toggle Reader / Source",
+        "icon": "$(arrow-swap)"
+      },
+      {
         "command": "neoMd.openReader",
         "title": "Open in Neo Reader",
         "icon": "$(book)"
-      },
-      {
-        "command": "neoMd.openSource",
-        "title": "Open Markdown Source",
-        "icon": "$(go-to-file)"
       },
       {
         "command": "neoMd.rebuildIndex",
@@ -60,7 +60,7 @@
     "menus": {
       "editor/title": [
         {
-          "command": "neoMd.openSource",
+          "command": "neoMd.toggle",
           "when": "activeCustomEditorId == neoMd.reader",
           "group": "navigation"
         },
@@ -79,8 +79,8 @@
       ],
       "commandPalette": [
         {
-          "command": "neoMd.openSource",
-          "when": "activeCustomEditorId == neoMd.reader"
+          "command": "neoMd.toggle",
+          "when": "editorLangId == markdown || activeCustomEditorId == neoMd.reader"
         },
         {
           "command": "neoMd.openReader",
