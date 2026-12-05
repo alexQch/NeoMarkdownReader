@@ -29,20 +29,24 @@
       {
         "command": "neoMd.toggle",
         "title": "Toggle Reader / Source",
-        "icon": "$(arrow-swap)"
+        "icon": "$(arrow-swap)",
+        "category": "Neo"
       },
       {
         "command": "neoMd.openReader",
-        "title": "Open in Neo Reader",
-        "icon": "$(book)"
+        "title": "Open in Reader",
+        "icon": "$(book)",
+        "category": "Neo"
       },
       {
         "command": "neoMd.rebuildIndex",
-        "title": "Neo: Rebuild Note Index"
+        "title": "Rebuild Note Index",
+        "category": "Neo"
       },
       {
         "command": "neoMd.showIndexStatus",
-        "title": "Neo: Show Index Status"
+        "title": "Show Index Status",
+        "category": "Neo"
       }
     ],
     "customEditors": [
@@ -79,8 +83,7 @@
       ],
       "commandPalette": [
         {
-          "command": "neoMd.toggle",
-          "when": "editorLangId == markdown || activeCustomEditorId == neoMd.reader"
+          "command": "neoMd.toggle"
         },
         {
           "command": "neoMd.openReader",

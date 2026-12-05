@@ -21,6 +21,20 @@ async function run() {
   assert.ok(commands.includes('neoMd.openReader'), 'openReader command is registered')
   assert.ok(commands.includes('neoMd.toggle'), 'toggle command is registered')
 
+  // The palette label comes from the manifest the host loaded; assert it here so
+  // a stale build or a missing category cannot silently hide the command.
+  const toggleContribution = extension.packageJSON.contributes.commands.find(
+    (entry) => entry.command === 'neoMd.toggle'
+  )
+  assert.ok(toggleContribution, 'toggle is contributed in the manifest')
+  assert.strictEqual(toggleContribution.category, 'Neo')
+  assert.strictEqual(toggleContribution.title, 'Toggle Reader / Source')
+  const togglePalette = extension.packageJSON.contributes.menus.commandPalette.find(
+    (entry) => entry.command === 'neoMd.toggle'
+  )
+  assert.ok(togglePalette, 'toggle appears in the command palette')
+  assert.strictEqual(togglePalette.when, undefined, 'toggle is not gated')
+
   const folder = vscode.workspace.workspaceFolders[0]
   const sourceUri = vscode.Uri.joinPath(folder.uri, 'notes', 'source.md')
   const renderPromise = api.waitForReaderRender(sourceUri, 15000)

@@ -48,9 +48,9 @@ completion/hover/rename rewriting, tag explorer. Those are the next phases.
    ```
 
 Reader is read-only by design. **Neo: Toggle Reader / Source** — the
-`$(arrow-swap)` button in the editor title bar, or the command palette — flips
-the active note between the reader and the text editor and carries your reading
-position both ways:
+`$(arrow-swap)` button in the reader's editor title bar, or the command palette
+(search `Neo:`) — flips the active note between the reader and the text editor
+and carries your reading position both ways:
 
 - Editor → Reader: the reader opens at the block that was at the top of the
   editor viewport.
