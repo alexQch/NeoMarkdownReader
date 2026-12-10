@@ -9,7 +9,8 @@
     "vscode": "^1.90.0"
   },
   "categories": [
-    "Other"
+    "Other",
+    "Visualization"
   ],
   "keywords": [
     "markdown",
@@ -150,7 +151,9 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "compile": "npm run check && npm run build",
-    "test:integration": "npm run build && node test/run-integration.mjs"
+    "test:integration": "npm run build && node test/run-integration.mjs",
+    "package": "npm run compile && vsce package --no-dependencies",
+    "package:check": "vsce ls --no-dependencies"
   },
   "dependencies": {
     "github-slugger": "^2.0.0",
@@ -180,10 +183,25 @@
     "@types/unist": "^3.0.3",
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.24.2",
     "hast-util-sanitize": "^5.0.2",
     "micromark-util-types": "^2.0.1",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
+  },
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alexQch/NeoMarkdownReader.git"
+  },
+  "bugs": {
+    "url": "https://github.com/alexQch/NeoMarkdownReader/issues"
+  },
+  "homepage": "https://github.com/alexQch/NeoMarkdownReader#readme",
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
   }
 }

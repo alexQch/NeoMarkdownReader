@@ -34,6 +34,19 @@ the target note in the same reader.
 Not yet implemented: graph view, transclusion of `![[note]]` contents, link
 completion/hover/rename rewriting, tag explorer. Those are the next phases.
 
+## Install
+
+Build a VSIX and install it:
+
+```bash
+npm install
+npm run package            # -> neo-markdown-reader-<version>.vsix
+code --install-extension neo-markdown-reader-0.1.0.vsix
+```
+
+Or install from the UI: **Extensions** view → `…` → **Install from VSIX…**.
+Reload the window afterwards so the contributions register.
+
 ## Usage
 
 1. Open a workspace containing Markdown files.

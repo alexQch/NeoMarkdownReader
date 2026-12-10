@@ -1,10 +1,13 @@
 .vscode/**
+.vscode-test/**
 src/**
 test/**
+demo-vault/**
+sample_doc.md
 node_modules/**
 esbuild.mjs
 tsconfig.json
 **/*.map
 **/*.ts
 .gitignore
-.vscode-test/**
+.preview/**
