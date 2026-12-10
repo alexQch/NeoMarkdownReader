@@ -1,11 +1,14 @@
 import * as esbuild from 'esbuild'
 
 const watch = process.argv.includes('--watch')
+// Packaging builds skip source maps: they are excluded from the VSIX, so the
+// `sourceMappingURL` comment would only point at a file that is not shipped.
+const production = process.argv.includes('--production')
 
 /** @type {import('esbuild').BuildOptions} */
 const common = {
   bundle: true,
-  sourcemap: true,
+  sourcemap: !production,
   minify: !watch,
   logLevel: 'info'
 }

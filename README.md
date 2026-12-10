@@ -34,6 +34,23 @@ the target note in the same reader.
 Not yet implemented: graph view, transclusion of `![[note]]` contents, link
 completion/hover/rename rewriting, tag explorer. Those are the next phases.
 
+## Publishing
+
+`npm run package` produces the VSIX. To publish to the Marketplace you also
+need a **publisher ID you own** (`vsce create-publisher <id>`, then set
+`"publisher"` in `package.json` to that id) and a
+[Personal Access Token](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#get-a-personal-access-token):
+
+```bash
+vsce login <publisher-id>
+npm run package
+vsce publish --packagePath neo-markdown-reader-0.1.0.vsix
+```
+
+The reader runs in **untrusted workspaces** and only touches files through
+`vscode.workspace.fs`. It sends no telemetry, and remote images are blocked in
+restricted workspaces regardless of `neoMd.reader.allowRemoteImages`.
+
 ## Install
 
 Build a VSIX and install it:

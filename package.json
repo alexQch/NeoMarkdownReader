@@ -22,8 +22,7 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onLanguage:markdown",
-    "workspaceContains:**/*.md"
+    "onLanguage:markdown"
   ],
   "contributes": {
     "commands": [
@@ -135,7 +134,7 @@
         "neoMd.reader.allowRemoteImages": {
           "type": "boolean",
           "default": true,
-          "description": "Allow https images from the internet in the reader."
+          "description": "Allow https images from the internet in the reader. Remote images are always blocked in restricted (untrusted) workspaces."
         },
         "neoMd.reader.renderMath": {
           "type": "boolean",
@@ -152,15 +151,26 @@
     "test": "vitest run",
     "compile": "npm run check && npm run build",
     "test:integration": "npm run build && node test/run-integration.mjs",
-    "package": "npm run compile && vsce package --no-dependencies",
-    "package:check": "vsce ls --no-dependencies"
+    "package": "npm run check && npm run build:production && vsce package",
+    "package:check": "vsce ls",
+    "build:production": "node esbuild.mjs --production"
   },
-  "dependencies": {
+  "devDependencies": {
+    "@types/hast": "^3.0.4",
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^22.10.2",
+    "@types/unist": "^3.0.3",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.24.2",
     "github-slugger": "^2.0.0",
+    "hast-util-sanitize": "^5.0.2",
     "katex": "^0.16.11",
     "mdast-util-from-markdown": "^2.0.2",
     "mdast-util-to-hast": "^13.2.0",
     "mdast-util-to-string": "^4.0.0",
+    "micromark-util-types": "^2.0.1",
     "minimatch": "^10.0.1",
     "rehype-highlight": "^7.0.1",
     "rehype-katex": "^7.0.1",
@@ -172,23 +182,11 @@
     "remark-math": "^6.0.0",
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.1",
+    "typescript": "^5.7.2",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.0.0",
+    "vitest": "^2.1.8",
     "yaml": "^2.6.1"
-  },
-  "devDependencies": {
-    "@types/hast": "^3.0.4",
-    "@types/mdast": "^4.0.4",
-    "@types/node": "^22.10.2",
-    "@types/unist": "^3.0.3",
-    "@types/vscode": "^1.90.0",
-    "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^4.1.1",
-    "esbuild": "^0.24.2",
-    "hast-util-sanitize": "^5.0.2",
-    "micromark-util-types": "^2.0.1",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
   },
   "license": "MIT",
   "icon": "media/icon.png",
@@ -203,5 +201,10 @@
   "galleryBanner": {
     "color": "#1e1e1e",
     "theme": "dark"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
   }
 }

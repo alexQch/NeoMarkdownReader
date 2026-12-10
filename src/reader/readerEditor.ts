@@ -650,9 +650,14 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     const scriptUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.context.extensionUri, 'media', 'reader.js')
     )
-    const allowRemoteImages = vscode.workspace
-      .getConfiguration('neoMd')
-      .get<boolean>('reader.allowRemoteImages', true)
+    // Remote images are only fetched in trusted workspaces, mirroring the
+    // built-in Markdown preview, so a note cannot ping a tracker from a
+    // repository you have not reviewed.
+    const allowRemoteImages =
+      vscode.workspace.isTrusted &&
+      vscode.workspace
+        .getConfiguration('neoMd')
+        .get<boolean>('reader.allowRemoteImages', true)
     const imageSource = allowRemoteImages
       ? `${webview.cspSource} data: https:`
       : `${webview.cspSource} data:`
