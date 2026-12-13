@@ -50,7 +50,7 @@ GitHub Release:
 npm version minor --no-git-tag-version   # or patch / major
 # edit CHANGELOG.md, commit
 git commit -am "chore(release): v0.2.0"
-git tag v0.2.0
+git tag -a v0.2.0 -m "v0.2.0"   # annotated, so --follow-tags pushes it
 git push --follow-tags
 ```
 

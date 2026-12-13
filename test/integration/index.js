@@ -118,9 +118,11 @@ async function run() {
   const edited = await editedRender
   assert.strictEqual(edited.headings, 2, 'the reader re-rendered the edit')
 
+  const revertRender = api.waitForReaderRender(otherUri, 15000)
   const revert = new vscode.WorkspaceEdit()
   revert.delete(otherUri, new vscode.Range(0, 0, 2, 0))
   assert.ok(await vscode.workspace.applyEdit(revert), 'edit reverted')
+  await revertRender
 
   // A render that never arrives settles on timeout instead of leaking a waiter.
   await assert.rejects(
@@ -132,12 +134,41 @@ async function run() {
     /Timed out waiting for Neo Reader/
   )
 
-  // Closing the reader tab rejects anyone still waiting on it.
-  const closing = api.waitForReaderRender(otherUri, 15000)
-  await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+  // Closing the reader tab rejects anyone still waiting on it. Use a fresh
+  // note and let the reader's 1s fallback render settle first, so no render is
+  // already in flight when the waiter registers.
+  const closeUri = vscode.Uri.joinPath(folder.uri, 'target.md')
+  const closeRender = api.waitForReaderRender(closeUri, 15000)
+  await vscode.commands.executeCommand(
+    'vscode.openWith',
+    closeUri,
+    'neoMd.reader',
+    { preview: false }
+  )
+  await closeRender
+  await new Promise((resolve) => setTimeout(resolve, 1200))
+
+  const closing = api.waitForReaderRender(closeUri, 15000)
+  assert.ok(await closeReaderTab(closeUri), 'the reader tab was closed')
   await assert.rejects(closing, /closed before it rendered/)
 
   console.log('Neo integration checks passed')
+}
+
+async function closeReaderTab(uri) {
+  const tab = vscode.window.tabGroups.all
+    .flatMap((group) => group.tabs)
+    .find(
+      (candidate) =>
+        candidate.input instanceof vscode.TabInputCustom &&
+        candidate.input.viewType === 'neoMd.reader' &&
+        candidate.input.uri.toString() === uri.toString()
+    )
+  if (!tab) {
+    return undefined
+  }
+  await vscode.window.tabGroups.close(tab)
+  return tab
 }
 
 async function waitFor(predicate, label, timeout = 10000) {
