@@ -66,6 +66,54 @@ describe('renderMarkdown', () => {
     ])
   })
 
+  it('derives table of contents anchors from the rendered document', async () => {
+    const { index } = setup()
+    const markdown = [
+      '## A <kbd>B</kbd> C',
+      '',
+      '## Image ![alt](x.png)',
+      '',
+      '## Note[^1]',
+      '',
+      '[^1]: detail'
+    ].join('\n')
+    const note = makeNote('anchors.md', markdown)
+    index.set(note)
+
+    const result = await renderMarkdown(markdown, { note, index })
+    const ids = [
+      ...result.html.matchAll(/<h[1-6][^>]*id="([^"]*)"/g)
+    ].map((match) => match[1])
+
+    expect(result.toc.map((item) => item.slug)).toEqual([
+      'a-b-c',
+      'image-',
+      'note1'
+    ])
+    for (const item of result.toc) {
+      expect(ids).toContain(item.slug)
+    }
+    expect(result.toc.some((item) => item.slug === 'footnote-label')).toBe(false)
+  })
+
+  it('points backlinks at the linking line in the source note', async () => {
+    const index = new NoteIndex()
+    const target = makeNote('target.md', '# Target\n\none\n\n## Section')
+    const source = makeNote(
+      'source.md',
+      '# Source\n\nline\n\ntext [[target#Section]]'
+    )
+    index.set(target)
+    index.set(source)
+
+    const result = await renderMarkdown('# Target\n\none\n\n## Section', {
+      note: target,
+      index
+    })
+    expect(result.backlinkTotal).toBe(1)
+    expect(result.backlinks[0]).toMatchObject({ id: 'source.md', line: 5 })
+  })
+
   it('sanitizes dangerous HTML and javascript links', async () => {
     const { index } = setup()
     const markdown = [
@@ -86,6 +134,30 @@ describe('renderMarkdown', () => {
     expect(result.html).not.toContain('onerror')
     expect(result.html).not.toContain('javascript:')
     expect(result.html).toContain('href="https://example.com"')
+  })
+
+  it('prefixes generated footnote ids exactly once so note HTML cannot win', async () => {
+    const { index } = setup()
+    const markdown = 'Ref[^1]\n\n[^1]: detail'
+    const note = makeNote('notes.md', markdown)
+    index.set(note)
+
+    const result = await renderMarkdown(markdown, { note, index })
+    expect(result.html).toContain('id="user-content-fn-1"')
+    expect(result.html).toContain('id="user-content-fnref-1"')
+    expect(result.html).not.toContain('user-content-user-content')
+    expect(result.toc.some((item) => item.slug === 'footnote-label')).toBe(false)
+  })
+
+  it('keeps block anchors unprefixed even with id clobbering on', async () => {
+    const { index } = setup()
+    const markdown = 'Quotable paragraph. ^quote-2'
+    const note = makeNote('clobber.md', markdown)
+    index.set(note)
+
+    const result = await renderMarkdown(markdown, { note, index })
+    expect(result.html).toContain('id="quote-2"')
+    expect(result.html).not.toContain('user-content-quote-2')
   })
 
   it('supports task lists, code highlighting and math', async () => {

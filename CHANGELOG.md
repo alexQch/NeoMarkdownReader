@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- Readers no longer leak pending reveals or render waiters: a closed tab rejects
+  its waiters, timeouts unregister themselves, and a failed tab open drops the
+  queued position instead of jumping there later.
+- Note HTML can no longer claim generated element ids: sanitization prefixes
+  them while generated heading, block and footnote anchors stay unprefixed.
+- Continuous integration runs type-check, unit tests, packaging and the VS Code
+  host smoke test on every push and pull request.
+- Table of contents anchors are read from the rendered document, so headings
+  containing inline HTML, footnotes or images no longer produce dead links, and
+  the generated footnotes section stays out of the outline.
+- Backlinks open the source note at the line where the link actually appears.
+- Note ids use unique, folder-qualified prefixes and the on-disk cache is keyed
+  by the workspace folders, so two folders with the same name cannot collide and
+  a renamed folder rebuilds instead of resolving to stale paths.
+- Indexing failures are reported in the status bar and no longer leave the index
+  stuck in a `scanning` state that blocks rebuilds.
+- The reader reuses the index's parsed note instead of parsing the buffer twice
+  per keystroke.
+
 ## 0.1.0
 
 First packaged release.

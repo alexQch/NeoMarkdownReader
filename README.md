@@ -114,6 +114,9 @@ npm run test:integration # real VS Code host smoke test (downloads VS Code once,
                          # cached in .vscode-test, ~1 GB, gitignored)
 ```
 
+CI (`.github/workflows/ci.yml`) runs the type-check, unit tests and package step
+on every push and pull request, plus the host smoke test on Linux under Xvfb.
+
 Behind a proxy, point the runner at it explicitly — `@vscode/test-electron`
 honours `npm_config_https_proxy`:
 
@@ -156,7 +159,8 @@ makes the position sync easy to eyeball.
 
 - `npm test` — parser (wikilink tokenizing, frontmatter, tags, block ids),
   resolver (basename/path/alias resolution, ambiguity, headings, blocks,
-  backlinks) and renderer (sanitization, KaTeX, highlighting, source-line tags).
+  backlinks), renderer (sanitization, KaTeX, highlighting, source-line tags,
+  table-of-contents anchors) and the cache/workspace-id helpers.
 - `npm run test:integration` — activates the extension in a real host against
   `test/fixtures/vault`, checks indexing and link resolution, opens the reader,
   waits for the webview to confirm it rendered, then toggles

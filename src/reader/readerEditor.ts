@@ -1,9 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import * as path from 'node:path'
 import * as vscode from 'vscode'
-import { parseNote } from '../core/parser'
-import { baseName, stripMarkdownExtension } from '../core/paths'
-import type { Note } from '../core/types'
+import { baseName } from '../core/paths'
 import type { WorkspaceIndex } from '../index/workspaceIndex'
 import { renderMarkdown } from './render'
 
@@ -30,7 +28,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
   private readonly pendingReveal = new Map<string, PendingReveal>()
   private readonly renderWaiters = new Map<
     string,
-    Array<(ack: ReaderRenderAck) => void>
+    Array<(ack: ReaderRenderAck | undefined, error?: Error) => void>
   >()
 
   constructor(
@@ -63,7 +61,6 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         return
       }
       const currentRender = (renderCounter += 1)
-      const markdown = document.getText()
       const configuration = vscode.workspace.getConfiguration('neoMd')
       const showToc = configuration.get<boolean>('reader.showToc', true)
       const showBacklinks = configuration.get<boolean>(
@@ -72,16 +69,9 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       )
 
       try {
-        const note: Note = {
-          id: noteId,
-          ...parseNote(
-            markdown,
-            stripMarkdownExtension(baseName(document.uri.path))
-          ),
-          mtime: -1,
-          size: markdown.length
-        }
-        const result = await renderMarkdown(markdown, {
+        // The index owns parsing, so the same text is never parsed twice.
+        const note = this.index.noteForDocument(document)
+        const result = await renderMarkdown(document.getText(), {
           note,
           index: this.index.notes,
           renderMath: configuration.get<boolean>('reader.renderMath', true),
@@ -101,7 +91,8 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
             toc: showToc ? result.toc : [],
             showToc,
             showBacklinks,
-            backlinks: showBacklinks ? result.backlinks : []
+            backlinks: showBacklinks ? result.backlinks : [],
+            backlinksTotal: showBacklinks ? result.backlinkTotal : 0
           }
         })
 
@@ -168,8 +159,15 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       }
     )
 
-    const indexSubscription = this.index.onDidChange(() => {
-      scheduleRender(250)
+    const indexSubscription = this.index.onDidChange((change) => {
+      // This panel has already rendered its own content; only changes to other
+      // notes can affect it (through backlinks).
+      const ownChange =
+        change.changed.length > 0 &&
+        change.changed.every((id) => id === noteId)
+      if (!ownChange) {
+        scheduleRender(250)
+      }
     })
 
     const configurationSubscription =
@@ -199,6 +197,12 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       if (this.panelsByNote.get(noteId) === panel) {
         this.panelsByNote.delete(noteId)
       }
+      this.pendingReveal.delete(noteId)
+      this.settleSourceLineWaiter(noteId, undefined)
+      this.failRenderWaiters(
+        document.uri.toString(),
+        'the Neo Reader was closed before it rendered'
+      )
     })
   }
 
@@ -209,23 +213,74 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     const key = uri.toString()
     return new Promise((resolve, reject) => {
       let settled = false
-      const timeout = setTimeout(() => {
-        if (!settled) {
-          settled = true
-          reject(new Error(`Timed out waiting for Neo Reader to render ${key}`))
-        }
-      }, timeoutMs)
-      const waiters = this.renderWaiters.get(key) ?? []
-      waiters.push((ack) => {
+      let timeout: ReturnType<typeof setTimeout>
+      const finish = (
+        ack: ReaderRenderAck | undefined,
+        error?: Error
+      ): void => {
         if (settled) {
           return
         }
         settled = true
         clearTimeout(timeout)
-        resolve(ack)
-      })
+        this.removeRenderWaiter(key, finish)
+        if (error) {
+          reject(error)
+        } else if (ack) {
+          resolve(ack)
+        } else {
+          reject(new Error(`Neo Reader did not render ${key}`))
+        }
+      }
+      timeout = setTimeout(() => {
+        finish(
+          undefined,
+          new Error(`Timed out waiting for Neo Reader to render ${key}`)
+        )
+      }, timeoutMs)
+      timeout.unref?.()
+      const waiters = this.renderWaiters.get(key) ?? []
+      waiters.push(finish)
       this.renderWaiters.set(key, waiters)
     })
+  }
+
+  private removeRenderWaiter(
+    key: string,
+    waiter: (ack: ReaderRenderAck | undefined, error?: Error) => void
+  ): void {
+    const waiters = this.renderWaiters.get(key)
+    if (!waiters) {
+      return
+    }
+    const remaining = waiters.filter((candidate) => candidate !== waiter)
+    if (remaining.length === 0) {
+      this.renderWaiters.delete(key)
+    } else {
+      this.renderWaiters.set(key, remaining)
+    }
+  }
+
+  private failRenderWaiters(key: string, reason: string): void {
+    const waiters = this.renderWaiters.get(key)
+    if (!waiters) {
+      return
+    }
+    this.renderWaiters.delete(key)
+    for (const waiter of waiters) {
+      waiter(undefined, new Error(`Neo Reader did not render: ${reason}`))
+    }
+  }
+
+  private settleSourceLineWaiter(
+    noteId: string,
+    line: number | undefined
+  ): void {
+    const waiter = this.sourceLineWaiters.get(noteId)
+    if (waiter) {
+      this.sourceLineWaiters.delete(noteId)
+      waiter(line)
+    }
   }
 
   private async handleMessage(
@@ -262,11 +317,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         return
       }
       case 'sourceLine': {
-        const resolve = this.sourceLineWaiters.get(noteId)
-        if (resolve) {
-          this.sourceLineWaiters.delete(noteId)
-          resolve(asNumber(message.line))
-        }
+        this.settleSourceLineWaiter(noteId, asNumber(message.line))
         return
       }
       case 'openNote': {
@@ -294,15 +345,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       return
     }
 
-    const fromNote: Note = {
-      id: noteId,
-      ...parseNote(
-        document.getText(),
-        stripMarkdownExtension(baseName(document.uri.path))
-      ),
-      mtime: -1,
-      size: 0
-    }
+    const fromNote = this.index.noteForDocument(document)
     const resolved = this.index.notes.resolve(fromNote, {
       target,
       heading,
@@ -332,14 +375,14 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       return
     }
 
-    this.pendingReveal.set(resolved.noteId, {
+    const opened = await this.openReader(uri, resolved.noteId, {
       heading,
       blockId,
       line: resolved.line
     })
-    await vscode.commands.executeCommand('vscode.openWith', uri, READER_VIEW_TYPE, {
-      preview: false
-    })
+    if (!opened) {
+      return
+    }
 
     const existing = this.panelsByNote.get(resolved.noteId)
     if (existing) {
@@ -415,12 +458,41 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       }
       return
     }
-    if (line !== undefined) {
-      this.pendingReveal.set(noteId, { line })
+    await this.openReader(uri, noteId, { line })
+  }
+
+  /**
+   * Open a note in a reader tab. The reveal is queued only for the new panel:
+   * if the open command fails the queued position is dropped, so a later
+   * unrelated render cannot jump to a stale line.
+   */
+  private async openReader(
+    uri: vscode.Uri,
+    noteId: string,
+    reveal: PendingReveal
+  ): Promise<boolean> {
+    const queued = reveal.line !== undefined || reveal.heading || reveal.blockId
+    if (queued) {
+      this.pendingReveal.set(noteId, reveal)
     }
-    await vscode.commands.executeCommand('vscode.openWith', uri, READER_VIEW_TYPE, {
-      preview: false
-    })
+    try {
+      await vscode.commands.executeCommand(
+        'vscode.openWith',
+        uri,
+        READER_VIEW_TYPE,
+        { preview: false }
+      )
+      return true
+    } catch (error) {
+      this.pendingReveal.delete(noteId)
+      this.output.appendLine(
+        `Neo: failed to open ${uri.fsPath} in the reader: ${String(error)}`
+      )
+      void vscode.window.showWarningMessage(
+        `Neo: could not open ${baseName(uri.path)} in the reader.`
+      )
+      return false
+    }
   }
 
   private async openNote(noteId: string, line?: number): Promise<void> {
@@ -436,10 +508,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       }
       return
     }
-    this.pendingReveal.set(noteId, { line })
-    await vscode.commands.executeCommand('vscode.openWith', uri, READER_VIEW_TYPE, {
-      preview: false
-    })
+    await this.openReader(uri, noteId, { line })
   }
 
   /**
@@ -465,9 +534,13 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         }
         settled = true
         clearTimeout(timer)
+        if (this.sourceLineWaiters.get(noteId) === finish) {
+          this.sourceLineWaiters.delete(noteId)
+        }
         resolve(line)
       }
       const timer = setTimeout(() => finish(undefined), 400)
+      timer.unref?.()
       this.sourceLineWaiters.set(noteId, finish)
       void panel.webview.postMessage({ type: 'requestSourceLine' })
     })
@@ -512,13 +585,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     if (!created) {
       return
     }
-    this.pendingReveal.set(created.id, { line: 1 })
-    await vscode.commands.executeCommand(
-      'vscode.openWith',
-      created.uri,
-      READER_VIEW_TYPE,
-      { preview: false }
-    )
+    await this.openReader(created.uri, created.id, { line: 1 })
   }
 
   private async createNote(

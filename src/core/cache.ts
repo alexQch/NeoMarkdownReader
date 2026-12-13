@@ -1,6 +1,6 @@
 import type { Note } from './types'
 
-export const CACHE_SCHEMA_VERSION = 1
+export const CACHE_SCHEMA_VERSION = 2
 
 export interface CachedNote {
   mtime: number
@@ -11,6 +11,8 @@ export interface CachedNote {
 export interface CacheData {
   schemaVersion: number
   extensionVersion: string
+  /** Fingerprint of the workspace folders the ids were derived from. */
+  workspaceKey: string
   files: Record<string, CachedNote>
 }
 
@@ -35,6 +37,8 @@ export function parseCache(raw: string): CacheData | undefined {
       schemaVersion: CACHE_SCHEMA_VERSION,
       extensionVersion:
         typeof data.extensionVersion === 'string' ? data.extensionVersion : '',
+      workspaceKey:
+        typeof data.workspaceKey === 'string' ? data.workspaceKey : '',
       files
     }
   } catch {

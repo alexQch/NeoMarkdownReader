@@ -145,7 +145,9 @@ export class NoteIndex {
       for (const link of note.links) {
         const resolved = this.resolve(note, link)
         if (resolved.noteId === targetId) {
-          result.push({ note, link, line: resolved.line })
+          // The backlink is opened in `note`, so point at the line the link
+          // itself starts on rather than the fragment inside the target.
+          result.push({ note, link, line: link.line })
         }
       }
     }

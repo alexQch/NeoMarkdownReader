@@ -22,6 +22,7 @@ interface RenderMeta {
   showToc: boolean
   showBacklinks: boolean
   backlinks: BacklinkItem[]
+  backlinksTotal: number
 }
 
 interface RenderMessage {
@@ -106,10 +107,12 @@ content.addEventListener('click', (event) => {
   const href = anchor.getAttribute('href') ?? ''
   if (href.startsWith('#')) {
     const id = decodeURIComponent(href.slice(1))
-    document.getElementById(id)?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start'
-    })
+    // Sanitization prefixes ids with `user-content-` while fragment links keep
+    // the original name (footnotes, backrefs), so try both.
+    const target =
+      document.getElementById(id) ??
+      document.getElementById(`user-content-${id}`)
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     return
   }
   if (href) {
@@ -565,8 +568,9 @@ function renderBacklinks(meta: RenderMeta): void {
   backlinks.hidden = false
 
   const heading = document.createElement('h2')
-  heading.textContent = `Linked from ${meta.backlinks.length} note${
-    meta.backlinks.length === 1 ? '' : 's'
+  // The list is capped, so report the real total rather than the shown count.
+  heading.textContent = `Linked from ${meta.backlinksTotal} note${
+    meta.backlinksTotal === 1 ? '' : 's'
   }`
 
   const list = document.createElement('ul')

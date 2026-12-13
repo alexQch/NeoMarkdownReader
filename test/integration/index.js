@@ -99,6 +99,44 @@ async function run() {
     Math.abs(returnedLine - 20) <= 3,
     `expected to return near line 20, got ${returnedLine}`
   )
+  // Live updates: an edit to the buffer must reach the webview through the
+  // index-owned parse instead of the reader re-parsing on its own.
+  const otherUri = vscode.Uri.joinPath(folder.uri, 'notes', 'other.md')
+  const otherRender = api.waitForReaderRender(otherUri, 15000)
+  await vscode.commands.executeCommand(
+    'vscode.openWith',
+    otherUri,
+    'neoMd.reader',
+    { preview: false }
+  )
+  await otherRender
+
+  const editedRender = api.waitForReaderRender(otherUri, 15000)
+  const insert = new vscode.WorkspaceEdit()
+  insert.insert(otherUri, new vscode.Position(0, 0), '## Added\n\n')
+  assert.ok(await vscode.workspace.applyEdit(insert), 'edit applied')
+  const edited = await editedRender
+  assert.strictEqual(edited.headings, 2, 'the reader re-rendered the edit')
+
+  const revert = new vscode.WorkspaceEdit()
+  revert.delete(otherUri, new vscode.Range(0, 0, 2, 0))
+  assert.ok(await vscode.workspace.applyEdit(revert), 'edit reverted')
+
+  // A render that never arrives settles on timeout instead of leaking a waiter.
+  await assert.rejects(
+    () =>
+      api.waitForReaderRender(
+        vscode.Uri.joinPath(folder.uri, 'notes', 'never-opened.md'),
+        300
+      ),
+    /Timed out waiting for Neo Reader/
+  )
+
+  // Closing the reader tab rejects anyone still waiting on it.
+  const closing = api.waitForReaderRender(otherUri, 15000)
+  await vscode.commands.executeCommand('workbench.action.closeActiveEditor')
+  await assert.rejects(closing, /closed before it rendered/)
+
   console.log('Neo integration checks passed')
 }
 

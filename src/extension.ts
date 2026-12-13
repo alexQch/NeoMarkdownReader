@@ -55,10 +55,14 @@ export function activate(context: vscode.ExtensionContext): NeoReaderApi {
     const stats = index.stats()
     if (stats.scanning) {
       status.text = '$(sync~spin) Neo indexing'
+    } else if (stats.error) {
+      status.text = '$(warning) Neo index failed'
     } else {
       status.text = `$(book) ${stats.notes} notes`
     }
-    status.tooltip = `${stats.notes} notes · ${stats.links} links · ${stats.tags} tags\nClick for index status`
+    status.tooltip = stats.error
+      ? `Indexing failed: ${stats.error}\nClick to retry`
+      : `${stats.notes} notes · ${stats.links} links · ${stats.tags} tags\nClick for index status`
     status.show()
   }
   context.subscriptions.push(index.onDidChange(updateStatus))
@@ -112,10 +116,13 @@ export function activate(context: vscode.ExtensionContext): NeoReaderApi {
     }),
     vscode.commands.registerCommand('neoMd.showIndexStatus', async () => {
       const stats = index.stats()
+      const state = stats.scanning
+        ? ' (scanning…)'
+        : stats.error
+          ? ` (failed: ${stats.error})`
+          : ''
       const choice = await vscode.window.showInformationMessage(
-        `Neo index: ${stats.notes} notes, ${stats.links} links, ${stats.tags} tags${
-          stats.scanning ? ' (scanning…)' : ''
-        }.`,
+        `Neo index: ${stats.notes} notes, ${stats.links} links, ${stats.tags} tags${state}.`,
         'Rebuild',
         'Show Log'
       )

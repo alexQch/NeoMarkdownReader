@@ -53,3 +53,20 @@ export function normalizeLinkTarget(target: string): string {
 export function lineAt(lines: readonly string[], line: number): string {
   return (lines[line - 1] ?? '').trim()
 }
+
+/**
+ * Prefixes that keep note ids unique across workspace folders. Folders that
+ * share a name get a numeric suffix so two `docs` folders cannot collide.
+ */
+export function assignFolderPrefixes(names: readonly string[]): string[] {
+  const used = new Set<string>()
+  return names.map((name) => {
+    const base = normalizePathSegments(name.trim()) || 'workspace'
+    let prefix = base
+    for (let suffix = 2; used.has(prefix); suffix += 1) {
+      prefix = `${base}~${suffix}`
+    }
+    used.add(prefix)
+    return prefix
+  })
+}

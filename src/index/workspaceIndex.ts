@@ -9,7 +9,12 @@ import {
 } from '../core/cache'
 import { NoteIndex } from '../core/note-index'
 import { parseNote } from '../core/parser'
-import { baseName, noteIdFromRelative, stripMarkdownExtension } from '../core/paths'
+import {
+  assignFolderPrefixes,
+  baseName,
+  noteIdFromRelative,
+  stripMarkdownExtension
+} from '../core/paths'
 import type { Note } from '../core/types'
 
 const DEFAULT_EXCLUDES = [
@@ -31,14 +36,21 @@ export interface IndexStats {
   tags: number
   ready: boolean
   scanning: boolean
+  error?: string
+}
+
+/** Notes whose parsed content changed; empty means "assume everything". */
+export interface IndexChange {
+  changed: string[]
 }
 
 export class WorkspaceIndex implements vscode.Disposable {
   private readonly index = new NoteIndex()
   private readonly uris = new Map<string, vscode.Uri>()
   private readonly cacheEntries = new Map<string, CachedNote>()
-  private readonly changeEmitter = new vscode.EventEmitter<void>()
+  private readonly changeEmitter = new vscode.EventEmitter<IndexChange>()
   private readonly disposables: vscode.Disposable[] = []
+  private readonly folderPrefixes = new Map<string, string>()
   private readonly documentTimers = new Map<
     string,
     ReturnType<typeof setTimeout>
@@ -51,6 +63,7 @@ export class WorkspaceIndex implements vscode.Disposable {
   private scanPromise: Promise<void> | undefined
   private scanning = false
   private ready = false
+  private failure: string | undefined
   private disposed = false
 
   readonly onDidChange = this.changeEmitter.event
@@ -67,6 +80,7 @@ export class WorkspaceIndex implements vscode.Disposable {
       : undefined
     this.excludePatterns = this.readExcludePatterns()
     this.maxFileSize = this.readMaxFileSize()
+    this.refreshFolderPrefixes()
   }
 
   get notes(): NoteIndex {
@@ -84,15 +98,33 @@ export class WorkspaceIndex implements vscode.Disposable {
       links: this.index.linkCount,
       tags: this.index.tagCount,
       ready: this.ready,
-      scanning: this.scanning
+      scanning: this.scanning,
+      error: this.failure
     }
   }
 
   noteIdFor(uri: vscode.Uri): string | undefined {
-    if (!vscode.workspace.getWorkspaceFolder(uri)) {
+    const folder = vscode.workspace.getWorkspaceFolder(uri)
+    if (!folder) {
       return undefined
     }
-    return noteIdFromRelative(vscode.workspace.asRelativePath(uri, true))
+    const prefix = this.folderPrefixes.get(folder.uri.toString())
+    if (!prefix) {
+      return undefined
+    }
+    // `asRelativePath` yields `<folder>/<inside>` for the folder we already
+    // matched, so the remainder is the path within that folder even when two
+    // folders share a display name.
+    const relative = vscode.workspace.asRelativePath(uri, true)
+    const separator = relative.indexOf('/')
+    if (separator === -1) {
+      return undefined
+    }
+    const within = relative.slice(separator + 1)
+    if (!within) {
+      return undefined
+    }
+    return noteIdFromRelative(`${prefix}/${within}`)
   }
 
   uriFor(noteId: string): vscode.Uri | undefined {
@@ -100,20 +132,46 @@ export class WorkspaceIndex implements vscode.Disposable {
     if (known) {
       return known
     }
-    const folders = vscode.workspace.workspaceFolders ?? []
-    for (const folder of folders) {
-      const prefix = `${folder.name}/`
-      if (noteId.startsWith(prefix)) {
-        return vscode.Uri.joinPath(
-          folder.uri,
-          ...noteId.slice(prefix.length).split('/')
-        )
+    for (const [folderKey, prefix] of this.folderPrefixes) {
+      if (!noteId.startsWith(`${prefix}/`)) {
+        continue
       }
-    }
-    if (folders.length === 1) {
-      return vscode.Uri.joinPath(folders[0].uri, ...noteId.split('/'))
+      const folder = (vscode.workspace.workspaceFolders ?? []).find(
+        (candidate) => candidate.uri.toString() === folderKey
+      )
+      if (!folder) {
+        continue
+      }
+      return vscode.Uri.joinPath(
+        folder.uri,
+        ...noteId.slice(prefix.length + 1).split('/')
+      )
     }
     return undefined
+  }
+
+  /**
+   * Parsed view of an open document, owned by the index so the reader never
+   * parses the same text twice.
+   */
+  noteForDocument(document: vscode.TextDocument): Note {
+    const text = document.getText()
+    const hash = hashText(text)
+    const id = this.trackedIdFor(document.uri)
+    if (!id) {
+      return this.createNote(
+        baseName(document.uri.path),
+        text,
+        -1,
+        Buffer.byteLength(text, 'utf8')
+      )
+    }
+    const existing = this.index.get(id)
+    if (existing?.hash === hash) {
+      this.uris.set(id, document.uri)
+      return existing
+    }
+    return this.storeFromDocument(document, id, text)
   }
 
   async rebuild(): Promise<void> {
@@ -121,16 +179,19 @@ export class WorkspaceIndex implements vscode.Disposable {
       return
     }
     this.scanning = true
+    this.failure = undefined
     this.index.clear()
     this.uris.clear()
     this.cacheEntries.clear()
-    this.emitChange()
+    this.emitChange([])
     try {
       await this.scanWorkspace()
+    } catch (error) {
+      this.reportFailure(error)
     } finally {
       this.scanning = false
       this.ready = true
-      this.emitChange()
+      this.emitChange([])
       this.schedulePersist()
     }
   }
@@ -174,13 +235,26 @@ export class WorkspaceIndex implements vscode.Disposable {
   private async initialize(): Promise<void> {
     this.scanning = true
     this.registerListeners()
-    await this.loadCache()
-    this.emitChange()
-    await this.scanWorkspace()
-    this.scanning = false
-    this.ready = true
-    this.emitChange()
-    this.schedulePersist()
+    try {
+      await this.loadCache()
+      this.emitChange([])
+      await this.scanWorkspace()
+      this.failure = undefined
+    } catch (error) {
+      // Never leave `scanning` set: that would disable rebuilds and leave the
+      // status bar spinning for the rest of the session.
+      this.reportFailure(error)
+    } finally {
+      this.scanning = false
+      this.ready = true
+      this.emitChange([])
+      this.schedulePersist()
+    }
+  }
+
+  private reportFailure(error: unknown): void {
+    this.failure = String(error)
+    this.output.appendLine(`Neo: indexing failed: ${this.failure}`)
   }
 
   private registerListeners(): void {
@@ -222,6 +296,11 @@ export class WorkspaceIndex implements vscode.Disposable {
           this.maxFileSize = this.readMaxFileSize()
           void this.rebuild()
         }
+      }),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        // Ids are derived from folder names, so the whole index is stale.
+        this.refreshFolderPrefixes()
+        void this.rebuild()
       })
     )
   }
@@ -233,7 +312,11 @@ export class WorkspaceIndex implements vscode.Disposable {
     try {
       const bytes = await vscode.workspace.fs.readFile(this.cacheUri)
       const data = parseCache(new TextDecoder().decode(bytes))
-      if (!data || data.extensionVersion !== this.extensionVersion) {
+      if (
+        !data ||
+        data.extensionVersion !== this.extensionVersion ||
+        data.workspaceKey !== this.workspaceKey()
+      ) {
         return
       }
       for (const [id, entry] of Object.entries(data.files)) {
@@ -308,7 +391,7 @@ export class WorkspaceIndex implements vscode.Disposable {
         this.uris.delete(id)
         this.cacheEntries.delete(id)
         if (hadNote && !silent) {
-          this.emitChange()
+          this.emitChange([id])
         }
         return
       }
@@ -340,7 +423,7 @@ export class WorkspaceIndex implements vscode.Disposable {
         note
       })
       if (!silent && previous?.hash !== note.hash) {
-        this.emitChange()
+        this.emitChange([id])
       }
       this.schedulePersist()
     } catch (error) {
@@ -401,7 +484,7 @@ export class WorkspaceIndex implements vscode.Disposable {
     this.index.set(note)
     this.uris.set(id, document.uri)
     this.cacheEntries.set(id, { mtime, size, note })
-    this.emitChange()
+    this.emitChange([id])
     this.schedulePersist()
   }
 
@@ -414,7 +497,7 @@ export class WorkspaceIndex implements vscode.Disposable {
     this.uris.delete(id)
     this.cacheEntries.delete(id)
     if (removed) {
-      this.emitChange()
+      this.emitChange([id])
       this.schedulePersist()
     }
   }
@@ -433,6 +516,47 @@ export class WorkspaceIndex implements vscode.Disposable {
       size,
       hash: hashText(text)
     }
+  }
+
+  private storeFromDocument(
+    document: vscode.TextDocument,
+    id: string,
+    text: string
+  ): Note {
+    const size = Buffer.byteLength(text, 'utf8')
+    // The on-disk mtime is unknown here; the sentinel makes the next sync
+    // re-read the file and fill it in.
+    const note = this.createNote(id, text, -1, size)
+    this.index.set(note)
+    this.uris.set(id, document.uri)
+    this.cacheEntries.set(id, { mtime: -1, size, note })
+    this.emitChange([id])
+    this.schedulePersist()
+    return note
+  }
+
+  private trackedIdFor(uri: vscode.Uri): string | undefined {
+    const id = this.noteIdFor(uri)
+    return id && !this.isExcluded(id) ? id : undefined
+  }
+
+  private refreshFolderPrefixes(): void {
+    this.folderPrefixes.clear()
+    const folders = vscode.workspace.workspaceFolders ?? []
+    const prefixes = assignFolderPrefixes(folders.map((folder) => folder.name))
+    folders.forEach((folder, position) => {
+      this.folderPrefixes.set(folder.uri.toString(), prefixes[position])
+    })
+  }
+
+  private workspaceKey(): string {
+    const folders = vscode.workspace.workspaceFolders ?? []
+    return hashText(
+      folders
+        .map((folder) => `${folder.name}\u0000${folder.uri.toString()}`)
+        .sort()
+        .join('\n')
+    )
   }
 
   private isTrackedDocument(document: vscode.TextDocument): boolean {
@@ -482,9 +606,9 @@ export class WorkspaceIndex implements vscode.Disposable {
       : `{${this.excludePatterns.join(',')}}`
   }
 
-  private emitChange(): void {
+  private emitChange(changed: string[]): void {
     if (!this.disposed) {
-      this.changeEmitter.fire()
+      this.changeEmitter.fire({ changed })
     }
   }
 
@@ -515,6 +639,7 @@ export class WorkspaceIndex implements vscode.Disposable {
     const data: CacheData = {
       schemaVersion: CACHE_SCHEMA_VERSION,
       extensionVersion: this.extensionVersion,
+      workspaceKey: this.workspaceKey(),
       files
     }
     try {
