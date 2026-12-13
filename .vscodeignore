@@ -9,5 +9,6 @@ esbuild.mjs
 tsconfig.json
 **/*.map
 **/*.ts
+*.vsix
 .gitignore
 .preview/**

@@ -9,6 +9,8 @@
   them while generated heading, block and footnote anchors stay unprefixed.
 - Continuous integration runs type-check, unit tests, packaging and the VS Code
   host smoke test on every push and pull request.
+- Pushing a `v*` tag whose version matches `package.json` builds the VSIX and
+  publishes a GitHub Release with it attached.
 - Table of contents anchors are read from the rendered document, so headings
   containing inline HTML, footnotes or images no longer produce dead links, and
   the generated footnotes section stays out of the outline.

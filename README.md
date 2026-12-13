@@ -36,8 +36,32 @@ completion/hover/rename rewriting, tag explorer. Those are the next phases.
 
 ## Publishing
 
-`npm run package` produces the VSIX. To publish to the Marketplace you also
-need a **publisher ID you own** (`vsce create-publisher <id>`, then set
+### Automated builds and releases
+
+CI builds a VSIX on every push and pull request; download it from the run's
+**Artifacts** section (90-day retention).
+
+Releases are tag-driven. Bump the version, update `CHANGELOG.md`, and push the
+tag — the **Release** workflow verifies the tag matches `package.json`, runs the
+checks and the host smoke test, packages the minified VSIX and attaches it to a
+GitHub Release:
+
+```bash
+npm version minor --no-git-tag-version   # or patch / major
+# edit CHANGELOG.md, commit
+git commit -am "chore(release): v0.2.0"
+git tag v0.2.0
+git push --follow-tags
+```
+
+Re-running is safe: **Actions → Release → Run workflow** accepts an existing tag
+and re-uploads the asset, and `dry_run` builds the VSIX without touching the
+release.
+
+### Marketplace
+
+`npm run package` produces the VSIX locally. To publish to the Marketplace you
+also need a **publisher ID you own** (`vsce create-publisher <id>`, then set
 `"publisher"` in `package.json` to that id) and a
 [Personal Access Token](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#get-a-personal-access-token):
 
