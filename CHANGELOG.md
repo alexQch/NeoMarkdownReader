@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0
+
 - Readers no longer leak pending reveals or render waiters: a closed tab rejects
   its waiters, timeouts unregister themselves, and a failed tab open drops the
   queued position instead of jumping there later.
