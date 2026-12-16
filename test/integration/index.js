@@ -1,9 +1,13 @@
 const assert = require('node:assert')
+const path = require('node:path')
 const vscode = require('vscode')
 
+const manifest = require(path.join(__dirname, '..', '..', 'package.json'))
+const extensionId = `${manifest.publisher}.${manifest.name}`
+
 async function run() {
-  const extension = vscode.extensions.getExtension('neo.neo-markdown-reader')
-  assert.ok(extension, 'extension is installed')
+  const extension = vscode.extensions.getExtension(extensionId)
+  assert.ok(extension, `extension ${extensionId} is installed`)
   const api = await extension.activate()
   assert.ok(api, 'extension exports an API')
   await api.ready
