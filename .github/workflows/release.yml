@@ -11,13 +11,10 @@ on:
         required: true
         type: string
       dry_run:
-        description: Build and validate without creating a GitHub Release
+        description: Build and validate without creating a GitHub Release or publishing to the Marketplace
         required: false
         type: boolean
         default: false
-
-permissions:
-  contents: write
 
 concurrency:
   group: release-${{ github.event.inputs.tag || github.ref_name }}
@@ -27,6 +24,10 @@ jobs:
   release:
     name: Build and publish ${{ github.event.inputs.tag || github.ref_name }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # Lets vsce exchange a GitHub OIDC token for a Marketplace credential.
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,3 +81,11 @@ jobs:
           else
             gh release create "$TAG" "$vsix" --title "$TAG" --generate-notes --verify-tag
           fi
+
+      - name: Publish to VS Code Marketplace
+        if: ${{ !inputs.dry_run }}
+        run: >-
+          npx vsce publish
+          --oidc
+          --skip-duplicate
+          --packagePath "neo-markdown-reader-${{ steps.meta.outputs.version }}.vsix"

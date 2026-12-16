@@ -43,8 +43,8 @@ CI builds a VSIX on every push and pull request; download it from the run's
 
 Releases are tag-driven. Bump the version, update `CHANGELOG.md`, and push the
 tag — the **Release** workflow verifies the tag matches `package.json`, runs the
-checks and the host smoke test, packages the minified VSIX and attaches it to a
-GitHub Release:
+checks and the host smoke test, packages the minified VSIX, attaches it to a
+GitHub Release and publishes it to the VS Code Marketplace:
 
 ```bash
 npm version minor --no-git-tag-version   # or patch / major
@@ -56,20 +56,27 @@ git push --follow-tags
 
 Re-running is safe: **Actions → Release → Run workflow** accepts an existing tag
 and re-uploads the asset, and `dry_run` builds the VSIX without touching the
-release.
+release or the Marketplace.
 
 ### Marketplace
 
-`npm run package` produces the VSIX locally. To publish to the Marketplace you
-also need a **publisher ID you own** (`vsce create-publisher <id>`, then set
-`"publisher"` in `package.json` to that id) and a
-[Personal Access Token](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#get-a-personal-access-token):
+The **Release** workflow publishes to the VS Code Marketplace using
+[Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing)
+(GitHub Actions OIDC), so no Personal Access Token is stored in the repository.
 
-```bash
-vsce login <publisher-id>
-npm run package
-vsce publish --packagePath neo-markdown-reader-0.1.0.vsix
-```
+One-time setup:
+
+1. Create a publisher on the
+   [Marketplace management page](https://marketplace.visualstudio.com/manage)
+   and set `"publisher"` in `package.json` to that publisher ID.
+2. On the publisher's **Trusted Publishing** page, create a policy:
+   - Repository owner: `alexQch`
+   - Repository: `NeoMarkdownReader`
+   - Workflow: `release.yml`
+   - Environment: leave empty
+3. Push a `v*` tag, or run the **Release** workflow for an existing tag.
+
+`npm run package` still produces the VSIX locally without publishing.
 
 The reader runs in **untrusted workspaces** and only touches files through
 `vscode.workspace.fs`. It sends no telemetry, and remote images are blocked in
@@ -82,7 +89,7 @@ Build a VSIX and install it:
 ```bash
 npm install
 npm run package            # -> neo-markdown-reader-<version>.vsix
-code --install-extension neo-markdown-reader-0.1.0.vsix
+code --install-extension neo-markdown-reader-<version>.vsix
 ```
 
 Or install from the UI: **Extensions** view → `…` → **Install from VSIX…**.

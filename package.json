@@ -2,8 +2,8 @@
   "name": "neo-markdown-reader",
   "displayName": "Neo Markdown Reader",
   "description": "A reader-first Markdown vault experience with Foam/Obsidian-style wikilinks, backlinks and a fast note index.",
-  "version": "0.2.0",
-  "publisher": "neo",
+  "version": "0.2.1",
+  "publisher": "NeoMarkdownReader",
   "private": true,
   "engines": {
     "vscode": "^1.90.0"
