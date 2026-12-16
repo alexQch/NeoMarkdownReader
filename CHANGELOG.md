@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.2.2
+
+- Releases publish to the VS Code Marketplace using GitHub Actions Trusted
+  Publishing (OIDC), with the publisher ID `NeoMarkdownReader`.
+- The VS Code host smoke test resolves the extension ID from `package.json`
+  so publisher changes no longer break it.
+
 ## 0.2.0
 
 - Readers no longer leak pending reveals or render waiters: a closed tab rejects
