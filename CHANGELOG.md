@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Redesigned the extension icon for small sizes with a high-contrast blue tile,
+  and fixed its PNG export (previously opaque white corners and a 219×219
+  artwork offset inside the 256×256 canvas). `npm run build:icon` regenerates
+  `media/icon.png` from `media/icon.svg`, and packaging does it automatically.
+- Added **Neo: Rate and Review** and a one-time, dismissible prompt shown only
+  after several reader opens over at least a week. Review links open the
+  Marketplace rating page; no telemetry is collected.
+- Reworked the README for Marketplace users: Marketplace-first install, rating
+  call-to-action, badges, and trust/settings sections. Development, testing,
+  icon and release docs moved to `CONTRIBUTING.md`.
+- Added Marketplace search keywords and stopped shipping workflow definitions,
+  icon sources and contributor scripts in the VSIX.
+
 ## 0.2.2
 
 - Releases publish to the VS Code Marketplace using GitHub Actions Trusted

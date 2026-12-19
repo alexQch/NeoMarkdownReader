@@ -1,20 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="56" fill="#1e1e1e"/>
-  <rect x="1" y="1" width="254" height="254" rx="55" fill="none" stroke="#4daafc" stroke-opacity="0.35" stroke-width="2"/>
-  <g fill="#9d9d9d">
-    <circle cx="84" cy="76" r="13"/>
-    <circle cx="84" cy="124" r="8.5"/>
-    <circle cx="84" cy="158" r="8.5"/>
-    <circle cx="84" cy="188" r="5.5"/>
-  </g>
-  <circle cx="84" cy="124" r="8.5" fill="#4daafc"/>
-  <circle cx="84" cy="124" r="17" fill="none" stroke="#4daafc" stroke-opacity="0.28" stroke-width="4"/>
-  <line x1="84" y1="76" x2="84" y2="188" stroke="#9d9d9d" stroke-opacity="0.35" stroke-width="2"/>
-  <g fill="#d4d4d4">
-    <rect x="122" y="64" width="92" height="14" rx="7"/>
-    <rect x="122" y="98" width="76" height="10" rx="5" fill="#9d9d9d"/>
-    <rect x="122" y="122" width="86" height="10" rx="5" fill="#9d9d9d"/>
-    <rect x="122" y="152" width="64" height="10" rx="5" fill="#9d9d9d"/>
-    <rect x="122" y="176" width="80" height="10" rx="5" fill="#9d9d9d"/>
-  </g>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f7cf6"/>
+      <stop offset="1" stop-color="#173ea6"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#tile)"/>
+  <rect x="4" y="4" width="248" height="248" rx="52" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="4"/>
+  <line x1="66" y1="78" x2="66" y2="179" stroke="#ffffff" stroke-opacity="0.34" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="66" cy="78" r="15" fill="#ffffff"/>
+  <circle cx="66" cy="131" r="11.5" fill="#b6e3ff"/>
+  <circle cx="66" cy="179" r="11" fill="#ffffff" fill-opacity="0.86"/>
+  <rect x="110" y="64" width="104" height="28" rx="14" fill="#ffffff"/>
+  <rect x="110" y="121" width="82" height="20" rx="10" fill="#ffffff" fill-opacity="0.9"/>
+  <rect x="110" y="169" width="96" height="20" rx="10" fill="#ffffff" fill-opacity="0.9"/>
 </svg>

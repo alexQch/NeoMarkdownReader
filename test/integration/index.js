@@ -24,6 +24,7 @@ async function run() {
   const commands = await vscode.commands.getCommands(true)
   assert.ok(commands.includes('neoMd.openReader'), 'openReader command is registered')
   assert.ok(commands.includes('neoMd.toggle'), 'toggle command is registered')
+  assert.ok(commands.includes('neoMd.rate'), 'rate command is registered')
 
   // The palette label comes from the manifest the host loaded; assert it here so
   // a stale build or a missing category cannot silently hide the command.

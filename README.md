@@ -1,106 +1,54 @@
 # Neo Markdown Reader
 
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/NeoMarkdownReader.neo-markdown-reader?label=marketplace&color=2f7cf6)](https://marketplace.visualstudio.com/items?itemName=NeoMarkdownReader.neo-markdown-reader)
+[![Installs](https://img.shields.io/visual-studio-marketplace/i/NeoMarkdownReader.neo-markdown-reader)](https://marketplace.visualstudio.com/items?itemName=NeoMarkdownReader.neo-markdown-reader)
+[![Rating](https://img.shields.io/visual-studio-marketplace/r/NeoMarkdownReader.neo-markdown-reader)](https://marketplace.visualstudio.com/items?itemName=NeoMarkdownReader.neo-markdown-reader&ssr=false#review-details)
+[![License: MIT](https://img.shields.io/github/license/alexQch/NeoMarkdownReader)](https://github.com/alexQch/NeoMarkdownReader/blob/main/LICENSE)
+
 A reader-first Markdown vault experience for VS Code, with Foam/Obsidian-style
-wikilinks.
+wikilinks, backlinks and a fast note index.
 
-Open any Markdown file and run **Open in Neo Reader** (`Reopen Editor With…` →
-**Neo Reader**) to get a rendered, distraction-free reading view in a normal
-editor tab. Wikilinks are resolved against a workspace-wide note index and open
-the target note in the same reader.
-
-## Features (P0)
-
-- Read-only rendered Markdown in a real editor tab (tabs, split view, restore).
-- `[[wikilink]]`, `[[note|alias]]`, `[[note#Heading]]`, `[[note#^block]]`,
-  `![[embed]]`, `[[#Heading]]`.
-- Case-insensitive basename resolution plus folder-relative/path-suffix
-  resolution, with deterministic ambiguity handling.
-- Frontmatter `title`, `aliases`, `tags`; `#inline/tags`; `^block-id` anchors.
-- Hover-expanding table of contents: a small, vertically centred dot cluster
-  where both dot size and spacing encode depth (8px dot with 7px lead for H1,
-  5px with 5px for H2, 3px with 4px for H3; H4+ ignored). The dots are a
-  read-only progress indicator — the current section is tinted, the rest stay
-  neutral: hovering the skeleton reveals the outline, and you jump by clicking
-  a section there. The outline is pinned to the skeleton — vertically centred on
-  it, so it never moves with the pointer — and stays open while the pointer
-  travels from the skeleton into it (a hover bridge covers the gap, plus a
-  short close grace period).
-- Backlinks footer, unresolved-link placeholders, and "create note" from a
-  broken wikilink.
-- Syntax highlighting, GFM (tables, task lists, footnotes), and KaTeX math.
-- Workspace index with a disk cache, file watcher and live updates while the
-  source buffer is edited.
-
-Not yet implemented: graph view, transclusion of `![[note]]` contents, link
-completion/hover/rename rewriting, tag explorer. Those are the next phases.
-
-## Publishing
-
-### Automated builds and releases
-
-CI builds a VSIX on every push and pull request; download it from the run's
-**Artifacts** section (90-day retention).
-
-Releases are tag-driven. Bump the version, update `CHANGELOG.md`, and push the
-tag — the **Release** workflow verifies the tag matches `package.json`, runs the
-checks and the host smoke test, packages the minified VSIX, attaches it to a
-GitHub Release and publishes it to the VS Code Marketplace:
-
-```bash
-npm version minor --no-git-tag-version   # or patch / major
-# edit CHANGELOG.md, commit
-git commit -am "chore(release): v0.2.0"
-git tag -a v0.2.0 -m "v0.2.0"   # annotated, so --follow-tags pushes it
-git push --follow-tags
-```
-
-Re-running is safe: **Actions → Release → Run workflow** accepts an existing tag
-and re-uploads the asset, and `dry_run` builds the VSIX without touching the
-release or the Marketplace.
-
-### Marketplace
-
-The **Release** workflow publishes to the VS Code Marketplace using
-[Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing)
-(GitHub Actions OIDC), so no Personal Access Token is stored in the repository.
-
-One-time setup:
-
-1. Create a publisher on the
-   [Marketplace management page](https://marketplace.visualstudio.com/manage)
-   and set `"publisher"` in `package.json` to that publisher ID.
-2. On the publisher's **Trusted Publishing** page, create a policy:
-   - Repository owner: `alexQch`
-   - Repository: `NeoMarkdownReader`
-   - Workflow: `release.yml`
-   - Environment: leave empty
-3. Push a `v*` tag, or run the **Release** workflow for an existing tag.
-
-`npm run package` still produces the VSIX locally without publishing.
-
-The reader runs in **untrusted workspaces** and only touches files through
-`vscode.workspace.fs`. It sends no telemetry, and remote images are blocked in
-restricted workspaces regardless of `neoMd.reader.allowRemoteImages`.
+> **Enjoying Neo Markdown Reader?** A quick rating on the VS Code Marketplace
+> helps other people find it.
+> [Rate & Review →](https://marketplace.visualstudio.com/items?itemName=NeoMarkdownReader.neo-markdown-reader&ssr=false#review-details)
 
 ## Install
 
-Build a VSIX and install it:
-
 ```bash
-npm install
-npm run package            # -> neo-markdown-reader-<version>.vsix
-code --install-extension neo-markdown-reader-<version>.vsix
+code --install-extension NeoMarkdownReader.neo-markdown-reader
 ```
 
-Or install from the UI: **Extensions** view → `…` → **Install from VSIX…**.
-Reload the window afterwards so the contributions register.
+Or open the **Extensions** view and search for **Neo Markdown Reader**. To
+install a locally built VSIX instead, see
+[Building a VSIX](https://github.com/alexQch/NeoMarkdownReader/blob/main/CONTRIBUTING.md#building-a-vsix).
+
+## Highlights
+
+- Rendered, read-only Markdown in a real editor tab — tabs, split views and
+  session restore all keep working.
+- Foam/Obsidian-style links: `[[wikilink]]`, `[[note|alias]]`,
+  `[[note#Heading]]`, `[[note#^block]]`, `![[embed]]` and `[[#Heading]]`, with
+  case-insensitive basename resolution plus folder-relative and path-suffix
+  matching.
+- Frontmatter `title`, `aliases` and `tags`; inline `#tags`; `^block-id`
+  anchors.
+- Hover-expanding table of contents: a compact dot skeleton at the left edge
+  encodes heading depth and reading progress. Hover it to reveal the outline,
+  then click a section to jump. The outline stays pinned while your pointer
+  travels into it.
+- Backlinks footer, unresolved-link placeholders and a **Create note** flow for
+  broken wikilinks.
+- GFM tables, task lists and footnotes, KaTeX math, and syntax highlighting.
+- Workspace note index with a disk cache, a file watcher and live updates while
+  you edit the source buffer.
 
 ## Usage
 
 1. Open a workspace containing Markdown files.
-2. Run `Neo: Open in Neo Reader` from the editor title, explorer context menu,
-   or command palette.
-3. To make the reader the default for `.md`, set:
+2. Open a `.md` file and click the book icon in the editor title bar, or run
+   **Neo: Open in Reader** from the command palette or Explorer context menu.
+   You can also use **Reopen Editor With… → Neo Reader**.
+3. To make Neo Reader the default for Markdown files, add:
 
    ```json
    "workbench.editorAssociations": {
@@ -108,21 +56,21 @@ Reload the window afterwards so the contributions register.
    }
    ```
 
-Reader is read-only by design. **Neo: Toggle Reader / Source** — the
-`$(arrow-swap)` button in the reader's editor title bar, or the command palette
-(search `Neo:`) — flips the active note between the reader and the text editor
-and carries your reading position both ways:
+The reader is read-only by design. **Neo: Toggle Reader / Source** — the
+`$(arrow-swap)` button in the reader's title bar, or the command palette —
+flips the active note between the reader and the text editor and carries your
+reading position both ways:
 
 - Editor → Reader: the reader opens at the block that was at the top of the
   editor viewport.
 - Reader → Editor: the editor opens, top-aligned, at the block that was at the
   top of the reader.
 
-Switching back and forth is therefore stable, not drifting. The reader
-re-renders as you type in the source editor.
+Switching back and forth is stable, not drifting, and the reader re-renders as
+you type in the source editor.
 
-Wikilink resolution follows the note filename (not frontmatter title), so vaults
-stay portable to Foam and Obsidian.
+Wikilink resolution follows the note filename (not frontmatter title), so
+vaults stay portable to Foam and Obsidian.
 
 ## Settings
 
@@ -135,64 +83,24 @@ stay portable to Foam and Obsidian.
 | `neoMd.reader.allowRemoteImages` | `true` | Allow https images |
 | `neoMd.reader.renderMath` | `true` | KaTeX rendering |
 
-## Development
+## Trust and privacy
 
-```bash
-npm install
-npm run compile          # type-check + bundle extension and webview
-npm test                 # unit tests (parser, resolver, renderer)
-npm run test:integration # real VS Code host smoke test (downloads VS Code once,
-                         # cached in .vscode-test, ~1 GB, gitignored)
-```
+The reader works in **untrusted workspaces** and only touches files through
+`vscode.workspace.fs`. It sends no telemetry, and remote images are blocked in
+restricted workspaces regardless of `neoMd.reader.allowRemoteImages`.
 
-CI (`.github/workflows/ci.yml`) runs the type-check, unit tests and package step
-on every push and pull request, plus the host smoke test on Linux under Xvfb.
+## Roadmap
 
-Behind a proxy, point the runner at it explicitly — `@vscode/test-electron`
-honours `npm_config_https_proxy`:
+Not yet implemented: graph view, transclusion of `![[note]]` contents, link
+completion/hover/rename rewriting, and a tag explorer.
 
-```bash
-npm_config_https_proxy=http://127.0.0.1:7897 npm run test:integration
-```
+## Contributing
 
-Press <kbd>F5</kbd> and pick a launch configuration:
+Bug reports and feature requests are welcome in
+[GitHub Issues](https://github.com/alexQch/NeoMarkdownReader/issues). Development,
+testing, icon and release instructions live in
+[CONTRIBUTING.md](https://github.com/alexQch/NeoMarkdownReader/blob/main/CONTRIBUTING.md).
 
-| Configuration | Opens |
-| --- | --- |
-| **Run Neo (fixture vault)** | `test/fixtures/vault` — small, deterministic notes for checking behaviour |
-| **Run Neo (demo vault)** | `demo-vault` — wikilinks, aliases, CJK, math, code, backlinks |
-| **Run Neo Markdown Reader** | empty window, open any folder yourself |
+## License
 
-`npm run watch` rebuilds on change; the Extension Development Host reloads with
-<kbd>Cmd</kbd>+<kbd>R</kbd>.
-
-### Manual checklist
-
-In the Extension Development Host, open a Markdown file and press the
-`$(arrow-swap)` button in the editor title bar (or run **Neo: Toggle Reader /
-Source**):
-
-1. Scroll the text editor so a heading is at the top, toggle — the reader opens
-   with that block at the top.
-2. Toggle back — the editor returns to the same line, top-aligned. Repeat a few
-   times: the position must not drift.
-3. In the reader, hover the dot skeleton at the left edge — the outline appears,
-   pinned to the skeleton. Click a section to jump.
-4. Click a `[[wikilink]]`; an unresolved one offers **Create note**.
-5. Double-click text — it should select normally and **not** jump anywhere.
-6. Edit the source in another tab and confirm the reader re-renders, keeping
-   your scroll position.
-
-`test/fixtures/vault/notes/long.md` has headings on lines 1, 11, 21, … 81, which
-makes the position sync easy to eyeball.
-
-### What the tests cover
-
-- `npm test` — parser (wikilink tokenizing, frontmatter, tags, block ids),
-  resolver (basename/path/alias resolution, ambiguity, headings, blocks,
-  backlinks), renderer (sanitization, KaTeX, highlighting, source-line tags,
-  table-of-contents anchors) and the cache/workspace-id helpers.
-- `npm run test:integration` — activates the extension in a real host against
-  `test/fixtures/vault`, checks indexing and link resolution, opens the reader,
-  waits for the webview to confirm it rendered, then toggles
-  editor → reader → editor on `long.md` and asserts the position survives.
+[MIT](https://github.com/alexQch/NeoMarkdownReader/blob/main/LICENSE)

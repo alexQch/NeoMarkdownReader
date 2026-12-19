@@ -14,10 +14,18 @@
   ],
   "keywords": [
     "markdown",
+    "markdown reader",
+    "markdown preview",
     "wiki",
+    "wikilinks",
+    "backlinks",
     "foam",
     "obsidian",
     "notes",
+    "note taking",
+    "knowledge base",
+    "zettelkasten",
+    "second brain",
     "reader"
   ],
   "main": "./dist/extension.js",
@@ -46,6 +54,12 @@
       {
         "command": "neoMd.showIndexStatus",
         "title": "Show Index Status",
+        "category": "Neo"
+      },
+      {
+        "command": "neoMd.rate",
+        "title": "Rate and Review",
+        "icon": "$(star)",
         "category": "Neo"
       }
     ],
@@ -94,6 +108,9 @@
         },
         {
           "command": "neoMd.showIndexStatus"
+        },
+        {
+          "command": "neoMd.rate"
         }
       ]
     },
@@ -151,11 +168,13 @@
     "test": "vitest run",
     "compile": "npm run check && npm run build",
     "test:integration": "npm run build && node test/run-integration.mjs",
-    "package": "npm run check && npm run build:production && vsce package",
+    "package": "npm run check && npm run build:production && npm run build:icon && vsce package",
     "package:check": "vsce ls",
-    "build:production": "node esbuild.mjs --production"
+    "build:production": "node esbuild.mjs --production",
+    "build:icon": "node scripts/build-icon.mjs"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/hast": "^3.0.4",
     "@types/mdast": "^4.0.4",
     "@types/node": "^22.10.2",

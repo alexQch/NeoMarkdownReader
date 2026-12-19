@@ -63,4 +63,15 @@ describe('command surface', () => {
     expect(entry!.when).toContain('activeCustomEditorId')
     expect(entry!.when).toContain('neoMd.reader')
   })
+
+  it('exposes the rate command in the palette', () => {
+    const rate = commands.find((entry) => entry.command === 'neoMd.rate')
+    expect(rate).toBeDefined()
+    expect(label(rate!)).toBe('Neo: Rate and Review')
+    const paletteEntry = menus.commandPalette.find(
+      (item) => item.command === 'neoMd.rate'
+    )
+    expect(paletteEntry).toBeDefined()
+    expect(paletteEntry!.when).toBeUndefined()
+  })
 })

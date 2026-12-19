@@ -34,7 +34,8 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly index: WorkspaceIndex,
-    private readonly output: vscode.OutputChannel
+    private readonly output: vscode.OutputChannel,
+    private readonly onReaderOpened?: () => void
   ) {}
 
   async resolveCustomTextEditor(
@@ -42,6 +43,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     panel: vscode.WebviewPanel,
     _token: vscode.CancellationToken
   ): Promise<void> {
+    this.onReaderOpened?.()
     const noteId = this.noteIdForUri(document.uri)
     const webview = panel.webview
     webview.options = {

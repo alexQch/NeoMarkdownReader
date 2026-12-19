@@ -1,7 +1,9 @@
 .vscode/**
 .vscode-test/**
+.github/**
 src/**
 test/**
+scripts/**
 demo-vault/**
 sample_doc.md
 node_modules/**
@@ -11,4 +13,6 @@ tsconfig.json
 **/*.ts
 *.vsix
 .gitignore
+.DS_Store
 .preview/**
+media/icon.svg

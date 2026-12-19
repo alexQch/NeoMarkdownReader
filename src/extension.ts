@@ -1,4 +1,5 @@
 import * as vscode from 'vscode'
+import { recordReaderOpen, REVIEW_URL } from './core/reviewPrompt'
 import type { ResolvedLink } from './core/types'
 import { WorkspaceIndex, type IndexStats } from './index/workspaceIndex'
 import {
@@ -6,6 +7,8 @@ import {
   READER_VIEW_TYPE,
   type ReaderRenderAck
 } from './reader/readerEditor'
+
+const REVIEW_PROMPT_STATE_KEY = 'neoMd.reviewPrompt.v1'
 
 let activeIndex: WorkspaceIndex | undefined
 
@@ -31,7 +34,37 @@ export function activate(context: vscode.ExtensionContext): NeoReaderApi {
   activeIndex = index
   context.subscriptions.push(output, index)
 
-  const provider = new NeoReaderProvider(context, index, output)
+  let reviewStateRaw: unknown = context.globalState.get(
+    REVIEW_PROMPT_STATE_KEY
+  )
+  const openReviewPage = async (): Promise<void> => {
+    await vscode.env.openExternal(vscode.Uri.parse(REVIEW_URL))
+  }
+  const promptForReview = async (): Promise<void> => {
+    const choice = await vscode.window.showInformationMessage(
+      'Enjoying Neo Markdown Reader? A quick rating helps others find it.',
+      'Rate Extension',
+      'Not Now'
+    )
+    if (choice === 'Rate Extension') {
+      await openReviewPage()
+    }
+  }
+  const noteReaderOpened = (): void => {
+    const result = recordReaderOpen(reviewStateRaw, Date.now())
+    reviewStateRaw = result.state
+    void context.globalState.update(REVIEW_PROMPT_STATE_KEY, result.state)
+    if (result.shouldPrompt) {
+      void promptForReview()
+    }
+  }
+
+  const provider = new NeoReaderProvider(
+    context,
+    index,
+    output,
+    noteReaderOpened
+  )
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider(READER_VIEW_TYPE, provider, {
       webviewOptions: { retainContextWhenHidden: false },
@@ -131,7 +164,8 @@ export function activate(context: vscode.ExtensionContext): NeoReaderApi {
       } else if (choice === 'Show Log') {
         output.show()
       }
-    })
+    }),
+    vscode.commands.registerCommand('neoMd.rate', openReviewPage)
   )
 
   const ready = index.start().catch((error: unknown) => {
