@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0
+
 - Redesigned the extension icon for small sizes with a high-contrast blue tile,
   and fixed its PNG export (previously opaque white corners and a 219×219
   artwork offset inside the 256×256 canvas). `npm run build:icon` regenerates
