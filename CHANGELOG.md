@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+## 0.4.0
+
+- Image embeds render inline: `![[diagram.png]]` and `![[photo.jpg|Caption]]`
+  become images (relative paths and workspace boundaries are enforced like
+  Markdown images); note embeds (`![[note]]`) stay links.
+- Clicking an ambiguous wikilink now opens a picker listing the matching notes
+  instead of silently choosing the nearest candidate.
+- `^block-id` anchors now work on headings, list items, task items and
+  blockquotes as well as paragraphs, and are stripped before titles and slugs
+  are derived.
+- Markdown links such as `[x](note.md#heading)` open the reader at that
+  heading; root-relative targets like `/assets/pic.png` now resolve.
+- Backlink totals count distinct linking notes ("Linked from N notes"), matching
+  the footer wording, and backlinks are maintained incrementally instead of
+  re-resolving every link on each render.
+- Render pipelines are cached per `renderMath` setting, and the webview's TOC
+  and source-line math moved into shared, unit-tested modules with a typed,
+  runtime-validated host message protocol.
+- Exclude globs match folder-relative paths (`drafts/**`) as well as full note
+  ids; rebuilds requested during a scan are queued; stale out-of-order index
+  writes are rejected; a corrupt index cache falls back to a re-parse; the
+  webview no longer renders twice on first open; rapid reader/source toggles
+  correlate their line requests.
+- Sanitization now allowlists only the attributes the reader generates instead
+  of granting `data-*` and arbitrary classes to every element.
+
 ## 0.3.0
 
 - Redesigned the extension icon for small sizes with a high-contrast blue tile,
