@@ -131,3 +131,70 @@ describe('NoteIndex.resolve', () => {
     )
   })
 })
+
+describe('NoteIndex backlinks maintenance', () => {
+  it('updates backlinks when a note adds or removes a link', () => {
+    const index = createIndex()
+    index.set(makeNote('notes/beta.md', '# Beta\n\n[[alpha]] [[root]]'))
+    expect(index.backlinks('root.md').map((entry) => entry.note.id)).toEqual([
+      'notes/beta.md'
+    ])
+    expect(index.backlinks('notes/alpha.md')).toHaveLength(1)
+
+    index.set(makeNote('notes/beta.md', '# Beta\n\n[[root]]'))
+    expect(index.backlinks('notes/alpha.md')).toEqual([])
+    expect(index.backlinks('root.md')).toHaveLength(1)
+  })
+
+  it('recomputes backlinks when a new note captures an existing link', () => {
+    const index = new NoteIndex()
+    index.set(makeNote('notes/beta.md', '# Beta\n\n[[alpha]]'))
+    index.set(makeNote('other/alpha.md', '# Other Alpha'))
+    expect(index.backlinks('other/alpha.md')).toHaveLength(1)
+
+    // Same-folder candidate wins resolution for beta's link.
+    index.set(makeNote('notes/alpha.md', '# Alpha'))
+    expect(index.backlinks('notes/alpha.md')).toHaveLength(1)
+    expect(index.backlinks('other/alpha.md')).toEqual([])
+  })
+
+  it('re-indexes incoming links when aliases change', () => {
+    const index = new NoteIndex()
+    index.set(makeNote('notes/alias.md', '---\naliases: [Nickname]\n---\n# Alias'))
+    index.set(makeNote('beta.md', '# Beta\n\n[[nickname]]'))
+    expect(index.backlinks('notes/alias.md')).toHaveLength(1)
+
+    index.set(makeNote('notes/alias.md', '---\naliases: [Renamed]\n---\n# Alias'))
+    expect(index.backlinks('notes/alias.md')).toEqual([])
+    expect(index.resolve('beta.md', { target: 'Nickname' }).noteId).toBeNull()
+    expect(index.resolve('beta.md', { target: 'renamed' }).noteId).toBe(
+      'notes/alias.md'
+    )
+  })
+
+  it('lists one backlink per linking line', () => {
+    const index = new NoteIndex()
+    index.set(makeNote('target.md', '# Target'))
+    index.set(
+      makeNote(
+        'source.md',
+        '# Source\n\nfirst [[target]]\n\nsecond [[target]]'
+      )
+    )
+
+    const backlinks = index.backlinks('target.md')
+    expect(backlinks.map((entry) => entry.line)).toEqual([3, 5])
+  })
+
+  it('drops every backlink when the linking note is deleted or the index clears', () => {
+    const index = createIndex()
+    expect(index.backlinks('notes/alpha.md')).toHaveLength(1)
+
+    index.delete('notes/beta.md')
+    expect(index.backlinks('notes/alpha.md')).toEqual([])
+
+    index.clear()
+    expect(index.backlinks('notes/alpha.md')).toEqual([])
+    expect(index.size).toBe(0)
+  })
+})

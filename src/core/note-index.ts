@@ -12,6 +12,17 @@ export class NoteIndex {
   private readonly notes = new Map<string, Note>()
   private readonly byBasename = new Map<string, string[]>()
   private readonly byLowerId = new Map<string, string>()
+  private readonly byAlias = new Map<string, string[]>()
+  /** target note id -> linking note id -> links that resolve to the target */
+  private readonly backlinksByTarget = new Map<string, Map<string, LinkRef[]>>()
+  /** linking note id -> targets its outgoing links currently point at */
+  private readonly outgoingByNote = new Map<string, Set<string>>()
+  /**
+   * Set when a mutation can change how links in *other* notes resolve (a note
+   * is added, removed, or its aliases change). Backlinks are then rebuilt
+   * lazily on the next query instead of on every keystroke.
+   */
+  private backlinksStale = false
 
   get size(): number {
     return this.notes.size
@@ -51,6 +62,14 @@ export class NoteIndex {
     const previous = this.notes.get(note.id)
     if (previous) {
       this.removeBasename(previous)
+      this.removeAliases(previous)
+      this.removeOutgoing(previous.id)
+      if (!sameAliases(previous, note)) {
+        this.backlinksStale = true
+      }
+    } else {
+      // A new id can capture links that used to resolve elsewhere or nowhere.
+      this.backlinksStale = true
     }
     this.notes.set(note.id, note)
     this.byLowerId.set(note.id.toLowerCase(), note.id)
@@ -60,6 +79,17 @@ export class NoteIndex {
       ids.push(note.id)
     }
     this.byBasename.set(key, ids)
+    for (const alias of note.aliases) {
+      const aliasKey = alias.toLowerCase()
+      const aliased = this.byAlias.get(aliasKey) ?? []
+      if (!aliased.includes(note.id)) {
+        aliased.push(note.id)
+      }
+      this.byAlias.set(aliasKey, aliased)
+    }
+    if (!this.backlinksStale) {
+      this.indexOutgoing(note)
+    }
   }
 
   delete(id: string): boolean {
@@ -68,8 +98,13 @@ export class NoteIndex {
       return false
     }
     this.removeBasename(note)
+    this.removeAliases(note)
+    this.removeOutgoing(id)
     this.notes.delete(id)
-    this.byLowerId.delete(id.toLowerCase())
+    if (this.byLowerId.get(id.toLowerCase()) === id) {
+      this.byLowerId.delete(id.toLowerCase())
+    }
+    this.backlinksStale = true
     return true
   }
 
@@ -77,6 +112,10 @@ export class NoteIndex {
     this.notes.clear()
     this.byBasename.clear()
     this.byLowerId.clear()
+    this.byAlias.clear()
+    this.backlinksByTarget.clear()
+    this.outgoingByNote.clear()
+    this.backlinksStale = false
   }
 
   resolve(
@@ -137,21 +176,31 @@ export class NoteIndex {
   }
 
   backlinks(targetId: string): Backlink[] {
+    if (this.backlinksStale) {
+      this.rebuildBacklinks()
+    }
+    const bySource = this.backlinksByTarget.get(targetId)
+    if (!bySource) {
+      return []
+    }
     const result: Backlink[] = []
-    for (const note of this.notes.values()) {
-      if (note.id === targetId) {
+    for (const [sourceId, links] of bySource) {
+      const note = this.notes.get(sourceId)
+      if (!note) {
         continue
       }
-      for (const link of note.links) {
-        const resolved = this.resolve(note, link)
-        if (resolved.noteId === targetId) {
-          // The backlink is opened in `note`, so point at the line the link
-          // itself starts on rather than the fragment inside the target.
-          result.push({ note, link, line: link.line })
-        }
+      for (const link of links) {
+        // The backlink is opened in `note`, so point at the line the link
+        // itself starts on rather than the fragment inside the target.
+        result.push({ note, link, line: link.line })
       }
     }
-    return result.sort((a, b) => a.note.title.localeCompare(b.note.title))
+    return result.sort(
+      (a, b) =>
+        a.note.title.localeCompare(b.note.title) ||
+        (a.line ?? 0) - (b.line ?? 0) ||
+        a.link.raw.localeCompare(b.link.raw)
+    )
   }
 
   private resolveFragment(
@@ -210,14 +259,73 @@ export class NoteIndex {
   }
 
   private findByAlias(target: string): string[] {
-    const lower = target.toLowerCase()
-    const matches: string[] = []
-    for (const note of this.notes.values()) {
-      if (note.aliases.some((alias) => alias.toLowerCase() === lower)) {
-        matches.push(note.id)
+    return this.byAlias.get(target.toLowerCase()) ?? []
+  }
+
+  private indexOutgoing(note: Note): void {
+    for (const link of note.links) {
+      const resolved = this.resolve(note, link)
+      if (!resolved.noteId || resolved.noteId === note.id) {
+        continue
+      }
+      let bySource = this.backlinksByTarget.get(resolved.noteId)
+      if (!bySource) {
+        bySource = new Map()
+        this.backlinksByTarget.set(resolved.noteId, bySource)
+      }
+      const links = bySource.get(note.id) ?? []
+      links.push(link)
+      bySource.set(note.id, links)
+      let targets = this.outgoingByNote.get(note.id)
+      if (!targets) {
+        targets = new Set()
+        this.outgoingByNote.set(note.id, targets)
+      }
+      targets.add(resolved.noteId)
+    }
+  }
+
+  private removeOutgoing(noteId: string): void {
+    const targets = this.outgoingByNote.get(noteId)
+    if (!targets) {
+      return
+    }
+    for (const targetId of targets) {
+      const bySource = this.backlinksByTarget.get(targetId)
+      if (!bySource) {
+        continue
+      }
+      bySource.delete(noteId)
+      if (bySource.size === 0) {
+        this.backlinksByTarget.delete(targetId)
       }
     }
-    return matches
+    this.outgoingByNote.delete(noteId)
+  }
+
+  private rebuildBacklinks(): void {
+    this.backlinksByTarget.clear()
+    this.outgoingByNote.clear()
+    this.backlinksStale = false
+    for (const note of this.notes.values()) {
+      this.indexOutgoing(note)
+    }
+  }
+
+  private removeAliases(note: Note): void {
+    for (const alias of note.aliases) {
+      const key = alias.toLowerCase()
+      const ids = this.byAlias.get(key)
+      if (!ids) {
+        continue
+      }
+      const filtered = ids.filter((id) => id !== note.id)
+      if (filtered.length === 0) {
+        this.byAlias.delete(key)
+      } else {
+        this.byAlias.set(key, filtered)
+      }
+    }
   }
 
   private pickCandidate(candidates: string[], fromId: string): string {
@@ -251,4 +359,12 @@ export class NoteIndex {
       this.byBasename.set(key, filtered)
     }
   }
+}
+
+function sameAliases(a: Note, b: Note): boolean {
+  if (a.aliases.length !== b.aliases.length) {
+    return false
+  }
+  const keys = new Set(a.aliases.map((alias) => alias.toLowerCase()))
+  return b.aliases.every((alias) => keys.has(alias.toLowerCase()))
 }
