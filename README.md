@@ -5,8 +5,10 @@
 [![Rating](https://img.shields.io/visual-studio-marketplace/r/NeoMarkdownReader.neo-markdown-reader)](https://marketplace.visualstudio.com/items?itemName=NeoMarkdownReader.neo-markdown-reader&ssr=false#review-details)
 [![License: MIT](https://img.shields.io/github/license/alexQch/NeoMarkdownReader)](https://github.com/alexQch/NeoMarkdownReader/blob/main/LICENSE)
 
-A reader-first Markdown vault experience for VS Code, with Foam/Obsidian-style
-wikilinks, backlinks and a fast note index.
+Yet another Markdown reader for VS Code, with Foam/Obsidian-style
+wikilinks, backlinks and TOC navigation support.
+
+![Neo Markdown Reader showing the built-in table of contents](docs/images/table-of-contents.png)
 
 > **Enjoying Neo Markdown Reader?** A quick rating on the VS Code Marketplace
 > helps other people find it.
@@ -26,22 +28,15 @@ install a locally built VSIX instead, see
 
 - Rendered, read-only Markdown in a real editor tab — tabs, split views and
   session restore all keep working.
-- Foam/Obsidian-style links: `[[wikilink]]`, `[[note|alias]]`,
-  `[[note#Heading]]`, `[[note#^block]]`, `![[embed]]` and `[[#Heading]]`, with
-  case-insensitive basename resolution plus folder-relative and path-suffix
-  matching. Image embeds (`![[diagram.png]]`, `![[photo.jpg|Caption]]`) render
-  inline; ambiguous links let you pick which note to open.
-- Frontmatter `title`, `aliases` and `tags`; inline `#tags`; `^block-id`
-  anchors on paragraphs, headings, list items and blockquotes.
-- Hover-expanding table of contents: a compact dot skeleton at the left edge
-  encodes heading depth and reading progress. Hover it to reveal the outline,
-  then click a section to jump. The outline stays pinned while your pointer
-  travels into it.
+- **Built-in table of contents for fast in-document navigation.** Hover or focus
+  the dot skeleton at the left edge to open the outline (dots encode heading
+  depth and reading progress), then click any section to jump straight there.
+- **Foam/Obsidian-style wikilinks** — `[[note]]`, `[[note|alias]]`,
+  `[[note#Heading]]`, `[[note#^block]]`, `[[#Heading]]` and `![[embed]]`, with
+  inline image embeds, case-insensitive basename/path/alias resolution, and a
+  picker when a link is ambiguous.
 - Backlinks footer, unresolved-link placeholders and a **Create note** flow for
   broken wikilinks.
-- GFM tables, task lists and footnotes, KaTeX math, and syntax highlighting.
-- Workspace note index with a disk cache, a file watcher and live updates while
-  you edit the source buffer.
 
 ## Usage
 
