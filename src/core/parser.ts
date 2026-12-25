@@ -1,24 +1,17 @@
 import GithubSlugger from 'github-slugger'
-import type { Heading as MdastHeading, Paragraph, Root, Text, Yaml } from 'mdast'
+import type { Heading as MdastHeading, Root, Text, Yaml } from 'mdast'
 import { toString } from 'mdast-util-to-string'
-import remarkFrontmatter from 'remark-frontmatter'
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { parse as parseYaml } from 'yaml'
+import { extractBlockIds } from './block-ids'
+import { createMarkdownProcessor } from './markdown'
 import { lineAt } from './paths'
 import type { BlockRef, Heading, LinkRef, ParsedNote, TagRef } from './types'
-import { remarkWikilink, type WikiLink } from './wikilink-mdast'
+import type { WikiLink } from './wikilink-mdast'
 
 const TAG_PATTERN = /(^|[\s(])#([\p{L}\p{N}_/-]+)/gu
-const BLOCK_PATTERN = /(?:^|\s)\^([A-Za-z0-9][\w-]*)\s*$/
 
-const parser = unified()
-  .use(remarkParse)
-  .use(remarkFrontmatter)
-  .use(remarkGfm)
-  .use(remarkWikilink)
+const parser = createMarkdownProcessor()
 
 export function parseNote(markdown: string, fallbackTitle: string): ParsedNote {
   const tree = parser.parse(markdown) as Root
@@ -26,9 +19,13 @@ export function parseNote(markdown: string, fallbackTitle: string): ParsedNote {
   const frontmatter = readFrontmatter(tree)
   const slugger = new GithubSlugger()
   const headings: Heading[] = []
-  const blocks: BlockRef[] = []
   const tags: TagRef[] = []
   const links: LinkRef[] = []
+  // Stripped before headings are read so a block id cannot leak into a title or slug.
+  const blocks: BlockRef[] = extractBlockIds(tree).map(({ id, line }) => ({
+    id,
+    line
+  }))
 
   visit(tree, (node) => {
     switch (node.type) {
@@ -73,21 +70,6 @@ export function parseNote(markdown: string, fallbackTitle: string): ParsedNote {
       case 'text': {
         const text = node as Text
         scanTags(text.value, text.position?.start.line ?? 1, tags)
-        break
-      }
-      case 'paragraph': {
-        const paragraph = node as Paragraph
-        const paragraphText = toString(paragraph)
-        const match = BLOCK_PATTERN.exec(paragraphText)
-        if (match?.[1]) {
-          const offset = match.index ?? 0
-          blocks.push({
-            id: match[1],
-            line:
-              (paragraph.position?.start.line ?? 1) +
-              countNewlines(paragraphText.slice(0, offset))
-          })
-        }
         break
       }
     }

@@ -1,37 +1,26 @@
 import type { Element, Nodes as HastNode, Root as HastRoot } from 'hast'
 import type { Schema } from 'hast-util-sanitize'
-import type { Paragraph, Root as MdastRoot } from 'mdast'
+import type { Root as MdastRoot } from 'mdast'
 import type { Handler, Handlers, State } from 'mdast-util-to-hast'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import rehypeSlug from 'rehype-slug'
 import rehypeStringify from 'rehype-stringify'
-import remarkFrontmatter from 'remark-frontmatter'
-import remarkGfm from 'remark-gfm'
-import remarkMath from 'remark-math'
-import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
-import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
+import { extractBlockIds, type BlockIdMatch } from '../core/block-ids'
+import {
+  createMarkdownProcessor,
+  type MarkdownProcessor
+} from '../core/markdown'
 import type { NoteIndex } from '../core/note-index'
 import type { Note } from '../core/types'
-import { remarkWikilink, type WikiLink } from '../core/wikilink-mdast'
+import type { WikiLink } from '../core/wikilink-mdast'
 import { wikiLinkLabel } from '../core/wikilink-syntax'
+import type { BacklinkItem, TocItem } from '../shared/protocol'
 
-export interface TocItem {
-  depth: number
-  text: string
-  slug: string
-}
-
-export interface BacklinkItem {
-  id: string
-  title: string
-  raw: string
-  context: string
-  line?: number
-}
+export type { BacklinkItem, TocItem } from '../shared/protocol'
 
 export interface RenderOptions {
   note: Note
@@ -48,44 +37,102 @@ export interface RenderResult {
   unresolved: number
 }
 
-type AttributeEntries = NonNullable<Schema['attributes']>[string]
-
 const baseAttributes = defaultSchema.attributes ?? {}
 
-function allowClassAndData(tag: string): AttributeEntries {
-  return [
-    ...(baseAttributes[tag] ?? []).filter(
-      (entry) => !(Array.isArray(entry) && entry[0] === 'className')
-    ),
-    'className',
-    'data*'
-  ]
-}
+/** Elements that carry a `data-line` for reader ↔ source position sync. */
+const SOURCE_LINE_TAGS = [
+  'p',
+  'li',
+  'blockquote',
+  'pre',
+  'td',
+  'th',
+  'dd',
+  'dt',
+  'figcaption',
+  'caption',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6'
+]
+
+const sourceLineAttributes = Object.fromEntries(
+  SOURCE_LINE_TAGS.map((tag) => [
+    tag,
+    [...(baseAttributes[tag] ?? []), 'dataLine']
+  ])
+)
+
+/**
+ * Allowlist of the attributes this module itself generates. Note-authored HTML
+ * does not get `data-*` or arbitrary class names, so it cannot impersonate the
+ * reader's own controls (`data-wikilink`, `data-line`, …).
+ */
+const unrestrictedBaseA = (baseAttributes.a ?? []).filter(
+  (entry) => !Array.isArray(entry)
+)
 
 const sanitizeSchema: Schema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), 'input', 'section'],
+  tagNames: [...(defaultSchema.tagNames ?? []), 'section'],
   attributes: {
     ...baseAttributes,
-    '*': [...(baseAttributes['*'] ?? []), 'id', 'className', 'data*'],
-    a: allowClassAndData('a'),
-    code: allowClassAndData('code'),
-    input: ['type', 'checked', 'disabled']
+    ...sourceLineAttributes,
+    a: [
+      ...unrestrictedBaseA,
+      // Wikilinks carry several state classes; the default schema only allows
+      // the footnote-backref class on anchors, so drop that restriction.
+      'className',
+      'dataWikilink',
+      'dataHeading',
+      'dataBlock',
+      'dataEmbed',
+      'dataUnresolved',
+      'dataAmbiguous'
+    ]
   }
+}
+
+const processorCache = new Map<boolean, MarkdownProcessor>()
+
+/** Pipelines are stateless once frozen, so one per `renderMath` setting is reused. */
+function processorFor(renderMath: boolean): MarkdownProcessor {
+  const cached = processorCache.get(renderMath)
+  if (cached) {
+    return cached
+  }
+  const processor = createMarkdownProcessor({ math: renderMath })
+    .use(remarkRehype, {
+      handlers: { wikiLink: wikiLinkHandler } as Handlers,
+      // Sanitization is the single place that prefixes note HTML ids, so the
+      // footnote ids it also prefixes stay consistent with their links.
+      clobberPrefix: ''
+    })
+    .use(rehypeSourceLines)
+    .use(rehypeSanitize, sanitizeSchema)
+    .use(rehypeSlug)
+    .use(rehypeKatex)
+    .use(rehypeHighlight, { detect: false })
+    .use(rehypeStringify)
+  processorCache.set(renderMath, processor)
+  return processor
 }
 
 export async function renderMarkdown(
   markdown: string,
   options: RenderOptions
 ): Promise<RenderResult> {
-  const processor = createProcessor(options)
+  const processor = processorFor(options.renderMath !== false)
   const tree = processor.parse(markdown) as MdastRoot
   let unresolved = 0
 
   visit(tree, 'wikiLink', (node) => {
     const wikiLink = node as WikiLink
     const data = wikiLink.data
-    if (!data) {
+    if (!data || isImageEmbed(data)) {
       return
     }
     const resolved = options.index.resolve(options.note, {
@@ -105,7 +152,16 @@ export async function renderMarkdown(
     }
   })
 
+  // Strips `^id` markers; the ids are applied to the rendered tree below so
+  // note HTML can never pre-empt them.
+  const blockIds = extractBlockIds(tree)
+
   const hast = (await processor.run(tree)) as HastRoot
+  applyBlockAnchors(hast, blockIds)
+  if (options.toResourceUri) {
+    rewriteResources(hast, options.toResourceUri)
+  }
+
   const allBacklinks = options.index.backlinks(options.note.id)
   const backlinks = allBacklinks
     .slice(0, 50)
@@ -118,12 +174,14 @@ export async function renderMarkdown(
     }))
 
   return {
-    html: processor.stringify(hast),
+    html: processor.stringify(hast) as string,
     // Ids are generated by rehype-slug on the rendered tree, so the table of
     // contents must be read back from that same tree or anchors can drift.
     toc: harvestToc(hast),
     backlinks,
-    backlinkTotal: allBacklinks.length,
+    // The footer says "Linked from N notes", so count distinct sources even
+    // though each linking line keeps its own row.
+    backlinkTotal: new Set(allBacklinks.map(({ note }) => note.id)).size,
     unresolved
   }
 }
@@ -205,34 +263,15 @@ function classNameList(node: Element): string[] {
   return Array.isArray(value) ? value.map(String) : []
 }
 
-function createProcessor(options: RenderOptions) {
-  // Filled while parsing, applied after sanitization so the anchor ids we
-  // generate are never clobbered with the prefix that neutralizes note HTML.
-  const blockIds = new Map<number, string>()
-  const base = unified()
-    .use(remarkParse)
-    .use(remarkFrontmatter)
-    .use(remarkGfm)
-    .use(remarkWikilink)
-    .use(remarkBlockAnchors, blockIds)
-  const pipeline =
-    options.renderMath === false ? base : base.use(remarkMath)
+const IMAGE_EMBED_PATTERN = /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i
 
-  return pipeline
-    .use(remarkRehype, {
-      handlers: { wikiLink: wikiLinkHandler } as Handlers,
-      // Sanitization is the single place that prefixes note HTML ids, so the
-      // footnote ids it also prefixes stay consistent with their links.
-      clobberPrefix: ''
-    })
-    .use(rehypeSourceLines)
-    .use(rehypeSanitize, sanitizeSchema)
-    .use(rehypeBlockAnchors, blockIds)
-    .use(rehypeSlug)
-    .use(rehypeKatex)
-    .use(rehypeHighlight, { detect: false })
-    .use(rehypeRewriteResources, options.toResourceUri)
-    .use(rehypeStringify)
+function isImageEmbed(data: NonNullable<WikiLink['data']>): boolean {
+  return (
+    data.embed &&
+    IMAGE_EMBED_PATTERN.test(data.target.trim()) &&
+    !data.heading &&
+    !data.blockId
+  )
 }
 
 const wikiLinkHandler: Handler = (_state: State, node) => {
@@ -242,6 +281,18 @@ const wikiLinkHandler: Handler = (_state: State, node) => {
     target: '',
     raw: '',
     inner: ''
+  }
+  if (isImageEmbed(data)) {
+    return {
+      type: 'element',
+      tagName: 'img',
+      properties: {
+        src: data.target.trim(),
+        alt: data.alias ?? data.target.trim(),
+        title: `Embedded image: ${data.target.trim()}`
+      },
+      children: []
+    }
   }
   const resolved = data.resolved ?? null
   const className = ['wikilink']
@@ -293,60 +344,7 @@ function buildTitle(
   return `Unresolved link: ${data.target || data.inner}`
 }
 
-const BLOCK_ID_PATTERN = /(?:^|\s)\^([A-Za-z0-9][\w-]*)\s*$/
-
-/**
- * Obsidian-style block ids (`^id`) are anchors, not content: hide them and
- * remember which source line owns the id. The id is applied to the rendered
- * paragraph after sanitization, where note HTML can no longer pre-empt it.
- */
-function remarkBlockAnchors(blockIds: Map<number, string>) {
-  return (tree: MdastRoot): void => {
-    visit(tree, 'paragraph', (node: Paragraph) => {
-      const children = node.children
-      const last = children[children.length - 1]
-      if (!last || last.type !== 'text') {
-        return
-      }
-      const match = BLOCK_ID_PATTERN.exec(last.value)
-      const line = node.position?.start.line
-      if (!match?.[1] || line === undefined) {
-        return
-      }
-      last.value = last.value.slice(0, match.index).trimEnd()
-      if (!last.value) {
-        children.pop()
-      }
-      blockIds.set(line, match[1])
-    })
-  }
-}
-
-function rehypeBlockAnchors(blockIds: Map<number, string>) {
-  return (tree: HastRoot): void => {
-    if (blockIds.size === 0) {
-      return
-    }
-    visit(tree, 'element', (node: Element) => {
-      if (node.tagName !== 'p') {
-        return
-      }
-      const line = node.position?.start.line
-      const id = line === undefined ? undefined : blockIds.get(line)
-      if (!id) {
-        return
-      }
-      node.properties ??= {}
-      node.properties.id = id
-    })
-  }
-}
-
-/**
- * Block-level tags that map back to a source line. Used for scroll anchoring and
- * for jumping to the editor from a double-click.
- */
-const SOURCE_LINE_TAGS = new Set([
+const ANCHOR_TAGS = new Set([
   'p',
   'li',
   'blockquote',
@@ -355,8 +353,6 @@ const SOURCE_LINE_TAGS = new Set([
   'th',
   'dd',
   'dt',
-  'figcaption',
-  'caption',
   'h1',
   'h2',
   'h3',
@@ -365,11 +361,47 @@ const SOURCE_LINE_TAGS = new Set([
   'h6'
 ])
 
+/**
+ * Applies block ids to the rendered elements. Runs after sanitization and slug
+ * generation, so a block id wins over a heading slug and note HTML cannot
+ * pre-empt it. When several elements share a start line (an `<li>` and the
+ * paragraph inside it, say) the deepest one wins.
+ */
+function applyBlockAnchors(tree: HastRoot, matches: BlockIdMatch[]): void {
+  if (matches.length === 0) {
+    return
+  }
+  const byStartLine = new Map<number, string>()
+  for (const match of matches) {
+    byStartLine.set(match.startLine, match.id)
+  }
+  const assigned = new Map<number, Element>()
+  visit(tree, 'element', (node: Element) => {
+    const start = node.position?.start.line
+    if (start === undefined || !ANCHOR_TAGS.has(node.tagName)) {
+      return
+    }
+    const id = byStartLine.get(start)
+    if (!id) {
+      return
+    }
+    const previous = assigned.get(start)
+    if (previous?.properties) {
+      delete previous.properties.id
+    }
+    node.properties ??= {}
+    node.properties.id = id
+    assigned.set(start, node)
+  })
+}
+
+const SOURCE_LINE_SET = new Set(SOURCE_LINE_TAGS)
+
 function rehypeSourceLines() {
   return (tree: HastRoot): void => {
     visit(tree, 'element', (node: Element) => {
       const line = node.position?.start.line
-      if (line === undefined || !SOURCE_LINE_TAGS.has(node.tagName)) {
+      if (line === undefined || !SOURCE_LINE_SET.has(node.tagName)) {
         return
       }
       node.properties ??= {}
@@ -378,25 +410,21 @@ function rehypeSourceLines() {
   }
 }
 
-function rehypeRewriteResources(
-  toResourceUri?: (src: string) => string | undefined
-) {
-  return (tree: HastRoot): void => {
-    if (!toResourceUri) {
+function rewriteResources(
+  tree: HastRoot,
+  toResourceUri: (src: string) => string | undefined
+): void {
+  visit(tree, 'element', (node: Element) => {
+    if (node.tagName !== 'img') {
       return
     }
-    visit(tree, 'element', (node: Element) => {
-      if (node.tagName !== 'img') {
-        return
-      }
-      const src = node.properties?.src
-      if (typeof src !== 'string') {
-        return
-      }
-      const mapped = toResourceUri(src)
-      if (mapped) {
-        node.properties.src = mapped
-      }
-    })
-  }
+    const src = node.properties?.src
+    if (typeof src !== 'string') {
+      return
+    }
+    const mapped = toResourceUri(src)
+    if (mapped) {
+      node.properties.src = mapped
+    }
+  })
 }

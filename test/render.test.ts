@@ -207,6 +207,84 @@ describe('renderMarkdown', () => {
       true
     )
   })
+
+  it('counts distinct linking notes for the backlink total', async () => {
+    const index = new NoteIndex()
+    const target = makeNote('target.md', '# Target')
+    const source = makeNote(
+      'source.md',
+      '# Source\n\n[[target]]\n\n[[target]]'
+    )
+    index.set(target)
+    index.set(source)
+
+    const result = await renderMarkdown('# Target', { note: target, index })
+    expect(result.backlinks).toHaveLength(2)
+    expect(result.backlinkTotal).toBe(1)
+  })
+
+  it('reuses cached processors without leaking state across documents', async () => {
+    const index = new NoteIndex()
+    const first = makeNote('a.md', '# Shared\n\n[[b]]')
+    const second = makeNote('b.md', '# Shared\n\n[[a]]')
+    index.set(first)
+    index.set(second)
+
+    const markdown = '# Shared\n\nfoot[^1]\n\n[^1]: note'
+    const one = await renderMarkdown(markdown, { note: first, index })
+    const two = await renderMarkdown(markdown, { note: second, index })
+    expect(one.html).toContain('id="shared"')
+    expect(one.html).toContain('id="user-content-fn-1"')
+    expect(two.html).toBe(one.html)
+  })
+
+  it('keeps generated data attributes and drops note-authored ones', async () => {
+    const { index, source, sourceText } = setup()
+    const markdown = [
+      '<div data-wikilink="evil" data-line="1">raw</div>',
+      '',
+      sourceText
+    ].join('\n')
+    const result = await renderMarkdown(markdown, { note: source, index })
+
+    expect(result.html).not.toContain('data-wikilink="evil"')
+    expect(result.html.match(/data-wikilink=/g)?.length).toBe(3)
+    expect(result.html).toContain('data-line="')
+  })
+})
+
+describe('image embeds', () => {
+  it('renders image embeds as images and leaves note embeds as links', async () => {
+    const index = new NoteIndex()
+    index.set(makeNote('note.md', '# Note'))
+    const markdown =
+      '![[pic.png]] ![[photo.jpg|A caption]] ![[note]] ![[diagram.svg#section]]'
+    const note = makeNote('embed.md', markdown)
+    index.set(note)
+
+    const result = await renderMarkdown(markdown, { note, index })
+    expect(result.html).toContain('<img src="pic.png" alt="pic.png"')
+    expect(result.html).toContain('<img src="photo.jpg" alt="A caption"')
+    expect(result.html).toContain('data-wikilink="note"')
+    // A heading fragment keeps the embed a link rather than an image.
+    expect(result.html).toContain('data-wikilink="diagram.svg"')
+    // Image embeds are attachments, not unresolved note links.
+    expect(result.unresolved).toBe(1)
+  })
+
+  it('rewrites embedded image sources through the resource mapper', async () => {
+    const index = new NoteIndex()
+    const markdown = '![[images/pic.png]]'
+    const note = makeNote('embed.md', markdown)
+    index.set(note)
+
+    const result = await renderMarkdown(markdown, {
+      note,
+      index,
+      toResourceUri: (src) => `mapped:${src}`
+    })
+    expect(result.html).toContain('src="mapped:images/pic.png"')
+  })
 })
 
 describe('block ids', () => {
@@ -220,6 +298,26 @@ describe('block ids', () => {
     expect(result.html).not.toContain('^quote-1')
     expect(result.html).toContain('id="quote-1"')
     expect(result.html).toContain('data-line="1"')
+  })
+
+  it('supports block ids on headings, list items and blockquotes', async () => {
+    const index = new NoteIndex()
+    const markdown = [
+      '## Section ^sec-1',
+      '',
+      '- item one ^item-1',
+      '',
+      '> quoted ^quote-2'
+    ].join('\n')
+    const note = makeNote('block.md', markdown)
+    index.set(note)
+
+    const result = await renderMarkdown(markdown, { note, index })
+    expect(result.html).not.toContain('^sec-1')
+    expect(result.html).toContain('id="sec-1"')
+    expect(result.html).toContain('id="item-1"')
+    expect(result.html).toContain('id="quote-2"')
+    expect(result.toc).toEqual([{ depth: 2, text: 'Section', slug: 'sec-1' }])
   })
 })
 

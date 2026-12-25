@@ -136,4 +136,16 @@ describe('parseNote', () => {
   it('falls back to the provided title', () => {
     expect(parseNote('Some text', 'file-name').title).toBe('file-name')
   })
+
+  it('strips block ids from headings and list items before reading text', () => {
+    const note = parseNote('## Section ^sec-1\n\n- item ^item-1', 'fallback')
+    expect(note.headings[0]).toMatchObject({
+      text: 'Section',
+      slug: 'section'
+    })
+    expect(note.blocks).toEqual([
+      { id: 'sec-1', line: 1 },
+      { id: 'item-1', line: 3 }
+    ])
+  })
 })
