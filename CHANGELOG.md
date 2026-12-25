@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.4.1
+
+- README now showcases the built-in table of contents with a screenshot and
+  highlights it and the wikilink support as the headline features.
+
 ## 0.4.0
 
 - Image embeds render inline: `![[diagram.png]]` and `![[photo.jpg|Caption]]`
