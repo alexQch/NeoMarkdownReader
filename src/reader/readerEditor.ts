@@ -1,8 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import * as path from 'node:path'
 import * as vscode from 'vscode'
-import { baseName } from '../core/paths'
+import { baseName, resolveRelativePath } from '../core/paths'
+import type { Note } from '../core/types'
 import type { WorkspaceIndex } from '../index/workspaceIndex'
+import {
+  parseWebviewMessage,
+  type HostMessage,
+  type WebviewMessage
+} from '../shared/protocol'
 import { renderMarkdown } from './render'
 
 export const READER_VIEW_TYPE = 'neoMd.reader'
@@ -19,17 +24,25 @@ interface PendingReveal {
   line?: number
 }
 
+interface SourceLineWaiter {
+  requestId: number
+  resolve: (line: number | undefined) => void
+}
+
+type LinkTarget =
+  | { kind: 'resolved'; id: string; line?: number }
+  | { kind: 'unresolved' }
+  | { kind: 'cancelled' }
+
 export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
   private readonly panelsByNote = new Map<string, vscode.WebviewPanel>()
-  private readonly sourceLineWaiters = new Map<
-    string,
-    (line: number | undefined) => void
-  >()
+  private readonly sourceLineWaiters = new Map<string, SourceLineWaiter>()
   private readonly pendingReveal = new Map<string, PendingReveal>()
   private readonly renderWaiters = new Map<
     string,
     Array<(ack: ReaderRenderAck | undefined, error?: Error) => void>
   >()
+  private nextSourceLineRequest = 0
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -84,7 +97,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
           return
         }
 
-        await webview.postMessage({
+        const renderMessage: HostMessage = {
           type: 'render',
           html: result.html,
           meta: {
@@ -96,12 +109,13 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
             backlinks: showBacklinks ? result.backlinks : [],
             backlinksTotal: showBacklinks ? result.backlinkTotal : 0
           }
-        })
+        }
+        await webview.postMessage(renderMessage)
 
         const pending = this.pendingReveal.get(noteId)
         if (pending) {
           this.pendingReveal.delete(noteId)
-          await webview.postMessage({ type: 'reveal', ...pending })
+          await webview.postMessage({ type: 'reveal', ...pending } satisfies HostMessage)
         }
       } catch (error) {
         this.output.appendLine(`Neo: failed to render ${document.uri.fsPath}: ${String(error)}`)
@@ -109,7 +123,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
           await webview.postMessage({
             type: 'error',
             message: `Could not render this note: ${String(error)}`
-          })
+          } satisfies HostMessage)
         }
       }
     }
@@ -128,20 +142,31 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       renderTimer.unref?.()
     }
 
+    let disposeTimer: ReturnType<typeof setTimeout> | undefined
+
     const messageSubscription = webview.onDidReceiveMessage(
-      (message: unknown) => {
-        if (isRecord(message) && message.type === 'ready') {
+      (raw: unknown) => {
+        const message = parseWebviewMessage(raw)
+        if (!message) {
+          return
+        }
+        if (message.type === 'ready') {
+          // The webview is alive; the fallback timer has done its job.
+          if (disposeTimer) {
+            clearTimeout(disposeTimer)
+            disposeTimer = undefined
+          }
           void render()
           return
         }
-        if (isRecord(message) && message.type === 'rendered') {
+        if (message.type === 'rendered') {
           const waiters = this.renderWaiters.get(document.uri.toString())
           if (waiters) {
             this.renderWaiters.delete(document.uri.toString())
             const ack: ReaderRenderAck = {
-              headings: asNumber(message.headings) ?? 0,
-              links: asNumber(message.links) ?? 0,
-              title: asString(message.title) ?? ''
+              headings: message.headings,
+              links: message.links,
+              title: message.title
             }
             for (const waiter of waiters) {
               waiter(ack)
@@ -179,7 +204,9 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         }
       })
 
-    const disposeTimer = setTimeout(() => {
+    // Fallback for a webview that never posts `ready`.
+    disposeTimer = setTimeout(() => {
+      disposeTimer = undefined
       if (!disposed) {
         void render()
       }
@@ -191,7 +218,9 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       if (renderTimer) {
         clearTimeout(renderTimer)
       }
-      clearTimeout(disposeTimer)
+      if (disposeTimer) {
+        clearTimeout(disposeTimer)
+      }
       messageSubscription.dispose()
       documentSubscription.dispose()
       indexSubscription.dispose()
@@ -200,7 +229,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         this.panelsByNote.delete(noteId)
       }
       this.pendingReveal.delete(noteId)
-      this.settleSourceLineWaiter(noteId, undefined)
+      this.cancelSourceLineWaiter(noteId)
       this.failRenderWaiters(
         document.uri.toString(),
         'the Neo Reader was closed before it rendered'
@@ -276,60 +305,53 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
 
   private settleSourceLineWaiter(
     noteId: string,
+    requestId: number,
     line: number | undefined
   ): void {
     const waiter = this.sourceLineWaiters.get(noteId)
+    if (!waiter || waiter.requestId !== requestId) {
+      return
+    }
+    this.sourceLineWaiters.delete(noteId)
+    waiter.resolve(line)
+  }
+
+  private cancelSourceLineWaiter(noteId: string): void {
+    const waiter = this.sourceLineWaiters.get(noteId)
     if (waiter) {
       this.sourceLineWaiters.delete(noteId)
-      waiter(line)
+      waiter.resolve(undefined)
     }
   }
 
   private async handleMessage(
-    message: unknown,
+    message: WebviewMessage,
     document: vscode.TextDocument,
     panel: vscode.WebviewPanel,
     noteId: string
   ): Promise<void> {
-    if (!isRecord(message) || typeof message.type !== 'string') {
-      return
-    }
     switch (message.type) {
-      case 'openLink': {
-        const target =
-          typeof message.target === 'string' ? message.target : undefined
-        if (target === undefined) {
-          return
-        }
+      case 'openLink':
         await this.openWikiLink(
           document,
           panel,
           noteId,
-          target,
-          asString(message.heading),
-          asString(message.blockId)
+          message.target,
+          message.heading,
+          message.blockId
         )
         return
-      }
-      case 'openHref': {
-        const href = asString(message.href)
-        if (href) {
-          await this.openHref(document, href)
-        }
+      case 'openHref':
+        await this.openHref(document, message.href)
         return
-      }
-      case 'sourceLine': {
-        this.settleSourceLineWaiter(noteId, asNumber(message.line))
+      case 'sourceLine':
+        this.settleSourceLineWaiter(noteId, message.requestId, message.line)
         return
-      }
-      case 'openNote': {
-        const id = asString(message.id)
-        if (id) {
-          await this.openNote(id, asNumber(message.line))
-        }
+      case 'openNote':
+        await this.openNote(message.id, message.line)
         return
-      }
-      default:
+      case 'ready':
+      case 'rendered':
         return
     }
   }
@@ -348,53 +370,103 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     }
 
     const fromNote = this.index.noteForDocument(document)
-    const resolved = this.index.notes.resolve(fromNote, {
+    const targetLink = await this.resolveLinkTarget(
+      fromNote,
       target,
       heading,
       blockId
-    })
-
-    if (!resolved.noteId) {
+    )
+    if (targetLink.kind === 'unresolved') {
       await this.offerCreateNote(document, target)
       return
     }
+    if (targetLink.kind === 'cancelled') {
+      return
+    }
 
-    if (resolved.noteId === noteId) {
+    if (targetLink.id === noteId) {
       await panel.webview.postMessage({
         type: 'reveal',
         heading,
         blockId,
-        line: resolved.line
-      })
+        line: targetLink.line
+      } satisfies HostMessage)
       return
     }
 
-    const uri = this.index.uriFor(resolved.noteId)
+    const uri = this.index.uriFor(targetLink.id)
     if (!uri) {
       void vscode.window.showWarningMessage(
-        `Neo: could not locate note "${resolved.noteId}".`
+        `Neo: could not locate note "${targetLink.id}".`
       )
       return
     }
 
-    const opened = await this.openReader(uri, resolved.noteId, {
+    const opened = await this.openReader(uri, targetLink.id, {
       heading,
       blockId,
-      line: resolved.line
+      line: targetLink.line
     })
     if (!opened) {
       return
     }
 
-    const existing = this.panelsByNote.get(resolved.noteId)
+    const existing = this.panelsByNote.get(targetLink.id)
     if (existing) {
       existing.reveal(existing.viewColumn)
-      const pending = this.pendingReveal.get(resolved.noteId)
+      const pending = this.pendingReveal.get(targetLink.id)
       if (pending) {
-        this.pendingReveal.delete(resolved.noteId)
-        await existing.webview.postMessage({ type: 'reveal', ...pending })
+        this.pendingReveal.delete(targetLink.id)
+        await existing.webview.postMessage({
+          type: 'reveal',
+          ...pending
+        } satisfies HostMessage)
       }
     }
+  }
+
+  /**
+   * Resolve a wikilink, asking the user to pick when several notes match
+   * instead of silently opening the nearest candidate.
+   */
+  private async resolveLinkTarget(
+    fromNote: Note,
+    target: string,
+    heading?: string,
+    blockId?: string
+  ): Promise<LinkTarget> {
+    let resolved = this.index.notes.resolve(fromNote, {
+      target,
+      heading,
+      blockId
+    })
+    if (resolved.ambiguous && resolved.candidates.length > 1) {
+      const picked = await vscode.window.showQuickPick(
+        resolved.candidates.map((candidate) => ({
+          label: this.index.notes.get(candidate)?.title ?? candidate,
+          description: candidate,
+          candidateId: candidate
+        })),
+        {
+          placeHolder: `"${target}" matches ${resolved.candidates.length} notes`
+        }
+      )
+      if (!picked) {
+        return { kind: 'cancelled' }
+      }
+      resolved = this.index.notes.resolve(fromNote, {
+        target: picked.candidateId,
+        heading,
+        blockId
+      })
+      if (resolved.noteId !== picked.candidateId) {
+        return { kind: 'resolved', id: picked.candidateId }
+      }
+    }
+    if (!resolved.noteId) {
+      return { kind: 'unresolved' }
+    }
+    return { kind: 'resolved', id: resolved.noteId, line: resolved.line }
   }
 
   private async openHref(
@@ -408,7 +480,9 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     if (href.startsWith('#')) {
       return
     }
-    const pathPart = href.split('#')[0].split('?')[0]
+    const match = /^([^?#]*)(?:\?[^#]*)?(?:#(.*))?$/.exec(href)
+    const pathPart = match?.[1] ?? ''
+    const fragment = match?.[2]
     if (!pathPart) {
       return
     }
@@ -423,12 +497,29 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       return
     }
     if (/\.md$/i.test(uri.path)) {
-      await vscode.commands.executeCommand('vscode.openWith', uri, READER_VIEW_TYPE, {
-        preview: false
-      })
+      const noteId = this.index.noteIdFor(uri)
+      if (noteId && this.index.notes.has(noteId)) {
+        const line = fragment
+          ? this.fragmentLine(noteId, fragment)
+          : undefined
+        await this.openNote(noteId, line)
+      } else {
+        // Unindexed (excluded or outside the workspace): still open the reader.
+        await this.openReader(uri, this.noteIdForUri(uri), {})
+      }
     } else {
       await vscode.commands.executeCommand('vscode.open', uri)
     }
+  }
+
+  private fragmentLine(noteId: string, fragment: string): number | undefined {
+    let heading = fragment
+    try {
+      heading = decodeURIComponent(fragment)
+    } catch {
+      // Keep the raw fragment when it is not valid percent-encoding.
+    }
+    return this.index.notes.resolve(noteId, { target: '', heading }).line
   }
 
   private async openRelativeFile(
@@ -529,6 +620,7 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
       return Promise.resolve(undefined)
     }
     return new Promise((resolve) => {
+      const requestId = (this.nextSourceLineRequest += 1)
       let settled = false
       const finish = (line: number | undefined): void => {
         if (settled) {
@@ -536,15 +628,19 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
         }
         settled = true
         clearTimeout(timer)
-        if (this.sourceLineWaiters.get(noteId) === finish) {
+        const current = this.sourceLineWaiters.get(noteId)
+        if (current?.requestId === requestId) {
           this.sourceLineWaiters.delete(noteId)
         }
         resolve(line)
       }
       const timer = setTimeout(() => finish(undefined), 400)
       timer.unref?.()
-      this.sourceLineWaiters.set(noteId, finish)
-      void panel.webview.postMessage({ type: 'requestSourceLine' })
+      this.sourceLineWaiters.set(noteId, { requestId, resolve: finish })
+      void panel.webview.postMessage({
+        type: 'requestSourceLine',
+        requestId
+      } satisfies HostMessage)
     })
   }
 
@@ -655,35 +751,14 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
     documentUri: vscode.Uri,
     target: string
   ): vscode.Uri | undefined {
-    let value = target
-    try {
-      value = decodeURI(value)
-    } catch {
-      // Keep raw text when percent-encoding is invalid.
-    }
-    value = value.replace(/\\/g, '/')
-    if (!value || value.startsWith('#')) {
-      return undefined
-    }
-    if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) {
-      return undefined
-    }
-
     const folder = vscode.workspace.getWorkspaceFolder(documentUri)
     const documentDirectory = documentUri.path.slice(
       0,
       documentUri.path.lastIndexOf('/') + 1
     )
     const boundary = folder ? folder.uri.path : documentDirectory
-    const rootRelative = value.startsWith('/')
-    const basePath = rootRelative ? boundary : documentDirectory
-    const relative = rootRelative ? value.slice(1) : value
-    const normalized = path.posix.normalize(basePath + relative)
-    const prefix = boundary.endsWith('/') ? boundary : `${boundary}/`
-    if (!normalized.startsWith(prefix)) {
-      return undefined
-    }
-    return documentUri.with({ path: normalized })
+    const resolved = resolveRelativePath(boundary, documentDirectory, target)
+    return resolved ? documentUri.with({ path: resolved }) : undefined
   }
 
   private resourceUri(
@@ -772,18 +847,6 @@ export class NeoReaderProvider implements vscode.CustomTextEditorProvider {
 </body>
 </html>`
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function asString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
-}
-
-function asNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
 const ATTACHMENT_PATTERN =

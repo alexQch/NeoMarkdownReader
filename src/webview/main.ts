@@ -1,47 +1,21 @@
 import 'katex/dist/katex.min.css'
 import './reader.css'
-
-interface TocItem {
-  depth: number
-  text: string
-  slug: string
-}
-
-interface BacklinkItem {
-  id: string
-  title: string
-  raw: string
-  context: string
-  line?: number
-}
-
-interface RenderMeta {
-  title: string
-  path: string
-  toc: TocItem[]
-  showToc: boolean
-  showBacklinks: boolean
-  backlinks: BacklinkItem[]
-  backlinksTotal: number
-}
-
-interface RenderMessage {
-  type: 'render'
-  html: string
-  meta: RenderMeta
-}
-
-interface RevealMessage {
-  type: 'reveal'
-  heading?: string
-  blockId?: string
-  line?: number
-}
-
-interface ErrorMessage {
-  type: 'error'
-  message: string
-}
+import {
+  parseHostMessage,
+  type ErrorMessage,
+  type RenderMessage,
+  type RenderMeta,
+  type RevealMessage,
+  type WebviewMessage
+} from '../shared/protocol'
+import { closestAtOrBefore, firstVisibleLine } from './line-map'
+import {
+  selectVisibleEntries,
+  TOC_MAX_DEPTH,
+  TOC_MIN_PITCH,
+  tocAvailableHeight,
+  tocCapacity
+} from './toc-layout'
 
 interface WebviewState {
   anchor?: string
@@ -56,11 +30,8 @@ interface TocEntry {
   heading: HTMLElement | null
 }
 
-const TOC_MAX_DEPTH = 3
-const TOC_MIN_PITCH = 13
 const TOC_MIN_RHYTHM = 0.3
 const TOC_MIN_SCALE = 0.7
-const TOC_CLUSTER_MAX_RATIO = 0.6
 const TOC_HOVER_GRACE_MS = 320
 const TOC_SUPPRESS_MAX_MS = 1500
 
@@ -75,6 +46,10 @@ declare function acquireVsCodeApi(): {
 
 const vscode = acquireVsCodeApi()
 let state = (vscode.getState() as WebviewState | undefined) ?? {}
+
+function post(message: WebviewMessage): void {
+  vscode.postMessage(message)
+}
 
 const content = byId<HTMLElement>('content')
 const tocShell = byId<HTMLElement>('toc-shell')
@@ -96,7 +71,7 @@ content.addEventListener('click', (event) => {
   event.preventDefault()
   const target = anchor.dataset.wikilink
   if (target !== undefined) {
-    vscode.postMessage({
+    post({
       type: 'openLink',
       target,
       heading: anchor.dataset.heading || undefined,
@@ -116,7 +91,7 @@ content.addEventListener('click', (event) => {
     return
   }
   if (href) {
-    vscode.postMessage({ type: 'openHref', href })
+    post({ type: 'openHref', href })
   }
 })
 
@@ -277,20 +252,27 @@ function releaseTocSuppression(): void {
 }
 
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
-  const message = event.data
-  if (!isRecord(message) || typeof message.type !== 'string') {
+  const message = parseHostMessage(event.data)
+  if (!message) {
     return
   }
-  if (message.type === 'requestSourceLine') {
-    vscode.postMessage({ type: 'sourceLine', line: visibleSourceLine() })
-    return
-  }
-  if (message.type === 'render') {
-    render(message as unknown as RenderMessage)
-  } else if (message.type === 'reveal') {
-    reveal(message as unknown as RevealMessage)
-  } else if (message.type === 'error') {
-    showError(message as unknown as ErrorMessage)
+  switch (message.type) {
+    case 'requestSourceLine':
+      post({
+        type: 'sourceLine',
+        requestId: message.requestId,
+        line: visibleSourceLine()
+      })
+      return
+    case 'render':
+      render(message)
+      return
+    case 'reveal':
+      reveal(message)
+      return
+    case 'error':
+      showError(message)
+      return
   }
 })
 
@@ -314,7 +296,7 @@ function render(message: RenderMessage): void {
   }
   state = { ...state, line: undefined }
   saveState()
-  vscode.postMessage({
+  post({
     type: 'rendered',
     headings: headings().length,
     links: content.querySelectorAll('a.wikilink').length,
@@ -396,14 +378,6 @@ function renderToc(meta: RenderMeta): void {
   })
 }
 
-/** Height the centred cluster may occupy: 60% of the viewport, with margins. */
-function tocAvailableHeight(): number {
-  return Math.max(
-    150,
-    Math.min(window.innerHeight * TOC_CLUSTER_MAX_RATIO, window.innerHeight - 150)
-  )
-}
-
 /**
  * Rebuild the visible dot set and its rhythm. Called on render and resize so the
  * cluster always fits and stays centred, whatever the heading count or window.
@@ -412,7 +386,7 @@ function refreshTocLayout(): void {
   if (tocShell.hidden || tocEntries.length === 0) {
     return
   }
-  const available = tocAvailableHeight()
+  const available = tocAvailableHeight(window.innerHeight)
   applyTocCapacity(available)
   applyTocMetrics(available)
   updateTocState()
@@ -424,49 +398,13 @@ function refreshTocLayout(): void {
  * cluster never turns into a wall of dots.
  */
 function applyTocCapacity(available: number): void {
-  const capacity = Math.max(4, Math.floor(available / TOC_MIN_PITCH))
+  const capacity = tocCapacity(available, TOC_MIN_PITCH)
   const visible = selectVisibleEntries(tocEntries, capacity)
   for (const entry of tocEntries) {
     const show = visible.has(entry)
     entry.tick.hidden = !show
     entry.link.hidden = !show
   }
-}
-
-function selectVisibleEntries(
-  entries: TocEntry[],
-  capacity: number
-): Set<TocEntry> {
-  if (entries.length <= capacity) {
-    return new Set(entries)
-  }
-  const majors = entries.filter((entry) => entry.depth <= 2)
-  if (majors.length >= capacity) {
-    return spread(majors, capacity)
-  }
-  const minors = entries.filter((entry) => entry.depth > 2)
-  const keptMinors = spread(minors, capacity - majors.length)
-  return new Set(
-    entries.filter((entry) => entry.depth <= 2 || keptMinors.has(entry))
-  )
-}
-
-/** Evenly pick `count` items, always keeping the first and last. */
-function spread<T>(list: T[], count: number): Set<T> {
-  if (count <= 0) {
-    return new Set()
-  }
-  if (list.length <= count) {
-    return new Set(list)
-  }
-  const picked = new Set<T>()
-  for (let index = 0; index < count; index += 1) {
-    const position = count === 1
-      ? 0
-      : Math.round((index * (list.length - 1)) / (count - 1))
-    picked.add(list[position])
-  }
-  return picked
 }
 
 /**
@@ -582,7 +520,7 @@ function renderBacklinks(meta: RenderMeta): void {
     button.className = 'backlink'
     button.textContent = item.title
     button.addEventListener('click', () => {
-      vscode.postMessage({
+      post({
         type: 'openNote',
         id: item.id,
         line: item.line
@@ -654,16 +592,15 @@ function currentAnchor(): string | undefined {
  * gets revealed next time.
  */
 function visibleSourceLine(): number | undefined {
-  const blocks = Array.from(
+  const positions = Array.from(
     content.querySelectorAll<HTMLElement>('[data-line]')
-  )
-  for (const block of blocks) {
-    if (block.getBoundingClientRect().top >= -1) {
-      return numberFromDataset(block.dataset.line)
-    }
-  }
-  const last = blocks[blocks.length - 1]
-  return last ? numberFromDataset(last.dataset.line) : undefined
+  ).flatMap((block) => {
+    const line = numberFromDataset(block.dataset.line)
+    return line === undefined
+      ? []
+      : [{ top: block.getBoundingClientRect().top, line }]
+  })
+  return firstVisibleLine(positions)
 }
 
 function elementForLine(line: number): HTMLElement | undefined {
@@ -675,38 +612,21 @@ function elementForLine(line: number): HTMLElement | undefined {
   if (closestBlock) {
     return closestBlock
   }
-  let closest: HTMLElement | undefined
-  for (const heading of headings()) {
+  const headingEntries = headings().flatMap((heading) => {
     const value = numberFromDataset(heading.dataset.line)
-    if (value === undefined) {
-      continue
-    }
-    if (value <= line) {
-      closest = heading
-    } else {
-      break
-    }
-  }
-  return closest
+    return value === undefined ? [] : [{ line: value, value: heading }]
+  })
+  return closestAtOrBefore(headingEntries, line)
 }
 
 function closestBlockForLine(line: number): HTMLElement | undefined {
-  let closest: HTMLElement | undefined
-  for (const element of content.querySelectorAll<HTMLElement>('[data-line]')) {
+  const entries = Array.from(
+    content.querySelectorAll<HTMLElement>('[data-line]')
+  ).flatMap((element) => {
     const value = numberFromDataset(element.dataset.line)
-    if (value === undefined || value > line) {
-      continue
-    }
-    if (!closest) {
-      closest = element
-      continue
-    }
-    const previous = numberFromDataset(closest.dataset.line) ?? -1
-    if (value >= previous) {
-      closest = element
-    }
-  }
-  return closest
+    return value === undefined ? [] : [{ line: value, value: element }]
+  })
+  return closestAtOrBefore(entries, line)
 }
 
 function headingForText(text: string): HTMLElement | undefined {
@@ -741,8 +661,4 @@ function byId<T extends HTMLElement>(id: string): T {
   return element as T
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-vscode.postMessage({ type: 'ready' })
+post({ type: 'ready' })

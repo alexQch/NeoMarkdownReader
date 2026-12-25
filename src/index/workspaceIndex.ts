@@ -62,9 +62,11 @@ export class WorkspaceIndex implements vscode.Disposable {
   private persistTimer: ReturnType<typeof setTimeout> | undefined
   private scanPromise: Promise<void> | undefined
   private scanning = false
+  private pendingRebuild = false
   private ready = false
   private failure: string | undefined
   private disposed = false
+  private readonly syncTokens = new Map<string, number>()
 
   readonly onDidChange = this.changeEmitter.event
 
@@ -175,9 +177,22 @@ export class WorkspaceIndex implements vscode.Disposable {
   }
 
   async rebuild(): Promise<void> {
-    if (this.scanning) {
+    if (this.disposed) {
       return
     }
+    if (this.scanning) {
+      // A scan cannot be restarted mid-flight; run one more pass when it ends
+      // so a settings change during the initial scan is not silently dropped.
+      this.pendingRebuild = true
+      return
+    }
+    do {
+      this.pendingRebuild = false
+      await this.runRebuild()
+    } while (this.pendingRebuild && !this.disposed)
+  }
+
+  private async runRebuild(): Promise<void> {
     this.scanning = true
     this.failure = undefined
     this.index.clear()
@@ -249,6 +264,10 @@ export class WorkspaceIndex implements vscode.Disposable {
       this.ready = true
       this.emitChange([])
       this.schedulePersist()
+      if (this.pendingRebuild) {
+        this.pendingRebuild = false
+        void this.rebuild()
+      }
     }
   }
 
@@ -384,8 +403,12 @@ export class WorkspaceIndex implements vscode.Disposable {
     if (!id) {
       return
     }
+    const token = this.beginSync(id)
     try {
       const stat = await vscode.workspace.fs.stat(uri)
+      if (!this.isSyncCurrent(id, token)) {
+        return
+      }
       if (stat.size > this.maxFileSize) {
         const hadNote = this.index.delete(id)
         this.uris.delete(id)
@@ -412,6 +435,9 @@ export class WorkspaceIndex implements vscode.Disposable {
       }
 
       const bytes = await vscode.workspace.fs.readFile(uri)
+      if (!this.isSyncCurrent(id, token)) {
+        return
+      }
       const text = new TextDecoder().decode(bytes)
       const note = this.createNote(id, text, stat.mtime, stat.size)
       const previous = this.index.get(id)
@@ -468,6 +494,7 @@ export class WorkspaceIndex implements vscode.Disposable {
       return
     }
 
+    const token = this.beginSync(id)
     let mtime = -1
     let size = Buffer.byteLength(text, 'utf8')
     if (!document.isDirty) {
@@ -478,6 +505,9 @@ export class WorkspaceIndex implements vscode.Disposable {
       } catch {
         // The file may not exist yet; keep the unsaved sentinel.
       }
+    }
+    if (!this.isSyncCurrent(id, token)) {
+      return
     }
 
     const note = this.createNote(id, text, mtime, size)
@@ -493,6 +523,8 @@ export class WorkspaceIndex implements vscode.Disposable {
     if (!id) {
       return
     }
+    // Invalidate any in-flight read so a deleted note cannot be resurrected.
+    this.beginSync(id)
     const removed = this.index.delete(id)
     this.uris.delete(id)
     this.cacheEntries.delete(id)
@@ -500,6 +532,16 @@ export class WorkspaceIndex implements vscode.Disposable {
       this.emitChange([id])
       this.schedulePersist()
     }
+  }
+
+  private beginSync(id: string): number {
+    const token = (this.syncTokens.get(id) ?? 0) + 1
+    this.syncTokens.set(id, token)
+    return token
+  }
+
+  private isSyncCurrent(id: string, token: number): boolean {
+    return !this.disposed && this.syncTokens.get(id) === token
   }
 
   private createNote(
@@ -578,9 +620,27 @@ export class WorkspaceIndex implements vscode.Disposable {
   }
 
   private isExcluded(relativePath: string): boolean {
-    return this.excludePatterns.some((pattern) =>
-      minimatch(relativePath, pattern, { dot: true })
+    if (this.excludePatterns.length === 0) {
+      return false
+    }
+    const within = this.withinFolder(relativePath)
+    return this.excludePatterns.some(
+      (pattern) =>
+        minimatch(relativePath, pattern, { dot: true }) ||
+        (within !== undefined &&
+          within !== relativePath &&
+          minimatch(within, pattern, { dot: true }))
     )
+  }
+
+  /** Path of a note id inside its workspace folder, without the folder prefix. */
+  private withinFolder(id: string): string | undefined {
+    for (const prefix of this.folderPrefixes.values()) {
+      if (id.startsWith(`${prefix}/`)) {
+        return id.slice(prefix.length + 1)
+      }
+    }
+    return undefined
   }
 
   private readExcludePatterns(): string[] {

@@ -51,19 +51,100 @@ export function serializeCache(data: CacheData): string {
 }
 
 function isCachedNote(value: unknown): value is CachedNote {
-  if (typeof value !== 'object' || value === null) {
+  if (!isRecord(value)) {
     return false
   }
-  const entry = value as Partial<CachedNote>
-  const note = entry.note
+  const note = value.note
+  if (!isRecord(note)) {
+    return false
+  }
   return (
-    typeof entry.mtime === 'number' &&
-    typeof entry.size === 'number' &&
-    typeof note === 'object' &&
-    note !== null &&
-    typeof note.id === 'string' &&
-    typeof note.title === 'string' &&
-    Array.isArray(note.links) &&
-    Array.isArray(note.headings)
+    isFiniteNumber(value.mtime) &&
+    isFiniteNumber(value.size) &&
+    isString(note.id) &&
+    isString(note.title) &&
+    (note.hash === undefined || isString(note.hash)) &&
+    isStringArray(note.aliases) &&
+    isHeadingArray(note.headings) &&
+    isBlockArray(note.blocks) &&
+    isTagArray(note.tags) &&
+    isLinkArray(note.links)
   )
+}
+
+/** A cache entry is trusted only after it matches the full `Note` shape. */
+function isHeadingArray(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        isRecord(entry) &&
+        isString(entry.text) &&
+        isString(entry.slug) &&
+        isFiniteNumber(entry.level) &&
+        isFiniteNumber(entry.line)
+    )
+  )
+}
+
+function isBlockArray(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        isRecord(entry) && isString(entry.id) && isFiniteNumber(entry.line)
+    )
+  )
+}
+
+function isTagArray(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        isRecord(entry) && isString(entry.name) && isFiniteNumber(entry.line)
+    )
+  )
+}
+
+function isLinkArray(value: unknown): boolean {
+  return Array.isArray(value) && value.every(isLinkRef)
+}
+
+function isLinkRef(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false
+  }
+  return (
+    isString(value.raw) &&
+    isString(value.target) &&
+    typeof value.embed === 'boolean' &&
+    isFiniteNumber(value.line) &&
+    isString(value.context) &&
+    Array.isArray(value.range) &&
+    value.range.length === 2 &&
+    value.range.every(isFiniteNumber) &&
+    (value.heading === undefined || isString(value.heading)) &&
+    (value.blockId === undefined || isString(value.blockId)) &&
+    (value.alias === undefined || isString(value.alias)) &&
+    (value.resolved === undefined ||
+      value.resolved === null ||
+      isString(value.resolved))
+  )
+}
+
+function isStringArray(value: unknown): boolean {
+  return Array.isArray(value) && value.every(isString)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isString(value: unknown): boolean {
+  return typeof value === 'string'
+}
+
+function isFiniteNumber(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value)
 }

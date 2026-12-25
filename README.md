@@ -29,9 +29,10 @@ install a locally built VSIX instead, see
 - Foam/Obsidian-style links: `[[wikilink]]`, `[[note|alias]]`,
   `[[note#Heading]]`, `[[note#^block]]`, `![[embed]]` and `[[#Heading]]`, with
   case-insensitive basename resolution plus folder-relative and path-suffix
-  matching.
+  matching. Image embeds (`![[diagram.png]]`, `![[photo.jpg|Caption]]`) render
+  inline; ambiguous links let you pick which note to open.
 - Frontmatter `title`, `aliases` and `tags`; inline `#tags`; `^block-id`
-  anchors.
+  anchors on paragraphs, headings, list items and blockquotes.
 - Hover-expanding table of contents: a compact dot skeleton at the left edge
   encodes heading depth and reading progress. Hover it to reveal the outline,
   then click a section to jump. The outline stays pinned while your pointer
@@ -76,9 +77,9 @@ vaults stay portable to Foam and Obsidian.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `neoMd.notes.exclude` | common build/vendor dirs | Globs excluded from the index |
+| `neoMd.notes.exclude` | common build/vendor dirs | Globs excluded from the index, matched against both the folder-relative path and the note id |
 | `neoMd.index.maxFileSizeKB` | `2048` | Skip larger files |
-| `neoMd.reader.showToc` | `true` | TOC sidebar |
+| `neoMd.reader.showToc` | `true` | Hover-expanding TOC rail |
 | `neoMd.reader.showBacklinks` | `true` | Backlinks footer |
 | `neoMd.reader.allowRemoteImages` | `true` | Allow https images |
 | `neoMd.reader.renderMath` | `true` | KaTeX rendering |
@@ -92,7 +93,8 @@ restricted workspaces regardless of `neoMd.reader.allowRemoteImages`.
 ## Roadmap
 
 Not yet implemented: graph view, transclusion of `![[note]]` contents, link
-completion/hover/rename rewriting, and a tag explorer.
+completion/hover/rename rewriting, and a tag explorer. Image embeds
+(`![[image.png]]`) are already rendered inline.
 
 ## Contributing
 

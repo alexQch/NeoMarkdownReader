@@ -130,7 +130,7 @@
             "**/dist/**",
             "**/out/**"
           ],
-          "markdownDescription": "Glob patterns excluded from the note index. Set to an empty array to index every Markdown file in the workspace."
+          "markdownDescription": "Glob patterns excluded from the note index, matched against both the workspace-folder-relative path and the note id. Set to an empty array to index every Markdown file in the workspace."
         },
         "neoMd.index.maxFileSizeKB": {
           "type": "number",

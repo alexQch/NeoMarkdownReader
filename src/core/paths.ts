@@ -1,3 +1,5 @@
+import { posix } from 'node:path'
+
 export function normalizeSlashes(value: string): string {
   return value.replace(/\\/g, '/')
 }
@@ -52,6 +54,47 @@ export function normalizeLinkTarget(target: string): string {
 
 export function lineAt(lines: readonly string[], line: number): string {
   return (lines[line - 1] ?? '').trim()
+}
+
+/**
+ * Resolve a relative link or image target against `baseDirectory` and keep the
+ * result inside `boundary` (the workspace folder, or the document directory
+ * when there is none). Absolute targets (`scheme:`, `//host`, `/root`) follow
+ * the same rules the reader has always applied: a leading `/` is workspace
+ * root relative, every other scheme is refused. Returns an absolute posix path
+ * or `undefined` when the target escapes the boundary or is not a file path.
+ */
+export function resolveRelativePath(
+  boundary: string,
+  baseDirectory: string,
+  target: string
+): string | undefined {
+  let value = target
+  try {
+    value = decodeURI(value)
+  } catch {
+    // Keep raw text when percent-encoding is invalid.
+  }
+  value = normalizeSlashes(value)
+  if (!value || value.startsWith('#')) {
+    return undefined
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) {
+    return undefined
+  }
+  const rootRelative = value.startsWith('/')
+  const base = rootRelative
+    ? boundary.endsWith('/')
+      ? boundary
+      : `${boundary}/`
+    : baseDirectory
+  const relative = rootRelative ? value.slice(1) : value
+  const normalized = posix.normalize(base + relative)
+  const prefix = boundary.endsWith('/') ? boundary : `${boundary}/`
+  if (!normalized.startsWith(prefix)) {
+    return undefined
+  }
+  return normalized
 }
 
 /**
